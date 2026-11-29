@@ -43,6 +43,7 @@ export function NetWorthTrend({ trend, parts }: Props) {
                     }))}
                     hover={trend.hover}
                     onHover={trend.setHover}
+                    dots={trend.buys}
                     {...(showInvested
                         ? {
                               guide: trend.points.map((point) => ({

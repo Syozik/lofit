@@ -1,5 +1,8 @@
 import { cents, defaultCustom, PORTFOLIO_RANGES, pointsWithin, rangeWindow, snapshotPoints } from "@lofit/domain";
 import type { Cents, Delta, DayWindow, HistoryRange, Scope, Snapshot } from "@lofit/domain";
+import { useAccounts } from "./useAccounts";
+import { useHoldings } from "./useHoldings";
+import { useTrades } from "./useHoldingTrades";
 import { usePortfolioHistory } from "./usePortfolioHistory";
 
 export type TrendSelection = {
@@ -60,6 +63,24 @@ export function useNetWorthTrend(
 
     const first = points[0];
     const last = points[points.length - 1];
+
+    const accounts = useAccounts().data ?? [];
+    const holdings = useHoldings().data ?? [];
+    const trades = useTrades().data ?? [];
+    const invested = new Set(
+        holdings
+            .filter((holding) => accounts.some((account) => account.id === holding.accountId && account.groupId === investing))
+            .map((holding) => holding.id),
+    );
+    const boughtOn = new Set(
+        intraday
+            ? []
+            : trades
+                  .filter((trade) => trade.side === "buy" && invested.has(trade.holdingId))
+                  .map((trade) => points.find((point) => point.at.slice(0, 10) >= trade.day))
+                  .filter((point) => point !== undefined && point !== first),
+    );
+    const buys = [...boughtOn].flatMap((point) => (point ? [{ t: Date.parse(point.at), value: point.value }] : []));
     const focus = hover === null ? undefined : points[hover];
     const shown = focus ?? last;
 
@@ -79,6 +100,7 @@ export function useNetWorthTrend(
         pending: portfolio && (daily.isPending || (intraday && ticks.isPending)),
         failed: portfolio && (daily.isError || (intraday && ticks.isError)),
         points,
+        buys,
         shown,
         delta,
         since: first ? (intraday ? "24h ago" : label(first)) : "start",

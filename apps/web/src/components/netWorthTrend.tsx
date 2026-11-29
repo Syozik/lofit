@@ -50,6 +50,7 @@ export function NetWorthTrend({ trend, parts, ranges = true }: Props) {
                     points={trend.points.map((point) => ({ t: Date.parse(point.at), value: point.value }))}
                     hover={trend.hover}
                     onHover={trend.setHover}
+                    dots={trend.buys}
                     grid
                     {...(showInvested
                         ? { guide: trend.points.map((point) => ({ t: Date.parse(point.at), value: point.invested ?? 0 })) }
