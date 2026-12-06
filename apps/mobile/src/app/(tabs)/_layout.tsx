@@ -4,15 +4,17 @@ import type { Transaction } from "@lofit/domain";
 import { Tabs } from "expo-router";
 import { ChartPie, Plus, Receipt, WalletCards } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EntrySheet } from "../../components/EntrySheet";
 import { EntryContext } from "../../context/entry";
+import type { NewKind, OpenEntry } from "../../context/entry";
 import { useGuest } from "../../mode";
 import { BlurTargetsProvider, TAB_BAR_HEIGHT, TabBarBackground } from "../../tabBar";
 import type { Colors } from "../../theme";
 import { fonts, useStyles, useTheme } from "../../theme";
+import { useWidgetSync } from "../../widget/useWidgetSync";
 
 function icon(Icon: LucideIcon, colors: Colors) {
     return ({ focused }: { focused: boolean }) => (
@@ -20,7 +22,7 @@ function icon(Icon: LucideIcon, colors: Colors) {
     );
 }
 
-type Entry = { entry?: Transaction | undefined } | null;
+type Entry = { entry?: Transaction | undefined; kind?: NewKind | undefined } | null;
 
 function useSignedUpCurrency() {
     const session = useSession();
@@ -34,9 +36,11 @@ export default function TabsLayout() {
     const insets = useSafeAreaInsets();
     const [entry, setEntry] = useState<Entry>(null);
     const currency = useDisplayCurrency(useSignedUpCurrency());
+    const openEntry = useCallback<OpenEntry>((transaction, kind) => setEntry({ entry: transaction, kind }), []);
+    useWidgetSync(currency);
 
     return (
-        <EntryContext.Provider value={(transaction) => setEntry({ entry: transaction })}>
+        <EntryContext.Provider value={openEntry}>
             <BlurTargetsProvider>
                 <Tabs
                     key={currency}
@@ -80,7 +84,7 @@ export default function TabsLayout() {
                     />
                 </Tabs>
             </BlurTargetsProvider>
-            {entry && <EntrySheet entry={entry.entry} onClose={() => setEntry(null)} />}
+            {entry && <EntrySheet entry={entry.entry} kind={entry.kind} onClose={() => setEntry(null)} />}
         </EntryContext.Provider>
     );
 }

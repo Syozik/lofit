@@ -6,9 +6,11 @@ import {
     dayFormat,
     filterOptions,
     filterTransactions,
+    flowWindow,
     isFiltered,
     litSlices,
     matchedKeys,
+    monthlyFlow,
     NO_FILTER,
     shortMoney,
     spendSlices,
@@ -24,6 +26,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { BudgetRow, Meter, StatusNote } from "../../components/BudgetMeter";
 import { BudgetsSheet } from "../../components/BudgetsSheet";
+import { CashFlow } from "../../components/CashFlow";
 import { Donut } from "../../components/Donut";
 import { ListScreen, Screen, Status, makeText } from "../../components/Screen";
 import { SpendFilters } from "../../components/SpendFilters";
@@ -93,14 +96,17 @@ export default function SpendingScreen() {
     const tagNames = new Map(tags.data.map((tag) => [tag.id, tag.name]));
     const monthly = inPeriod(transactions.data, period);
     const filtered = isFiltered(filter);
-    const shown = filtered ? filterTransactions(monthly, filter, tagNames, accountNames) : monthly;
+    const searching = filter.query.trim() !== "";
+    const everything = filtered ? filterTransactions(transactions.data, filter, tagNames, accountNames) : transactions.data;
+    const shown = filtered ? inPeriod(everything, period) : monthly;
+    const flows = monthlyFlow(everything, flowWindow(period, current));
     const options = filterOptions(monthly, tags.data, accountNames, filter);
     const summary = spendByTag(monthly, expenseBudgets, tags.data, period);
     const matching = spendByTag(shown, expenseBudgets, tags.data, period);
     const matched = matchedKeys(matching);
     const { slices, tagsOf } = spendSlices(summary.tags, tags.data);
     const lit = filtered ? litSlices(tagsOf, matched) : undefined;
-    const activity = byRecency(shown);
+    const activity = byRecency(searching ? everything : shown);
     const spentByTag = new Map(summary.tags.flatMap((row) => (row.tagId ? [[row.tagId, row.spent] as const] : [])));
     const due = upcomingSpend(recurring.data ?? [], period, new Date().toISOString().slice(0, 10));
     const total = budgetStatus(summary.spent, summary.budgeted, period, due.total);
@@ -180,6 +186,8 @@ export default function SpendingScreen() {
                 />
             )}
 
+            {earliest < current && <CashFlow flows={flows} period={period} matching={filtered} onPick={setPeriod} />}
+
             {budgeted.length > 0 && (
                 <View>
                     <View style={styles.sectionHead}>
@@ -228,7 +236,9 @@ export default function SpendingScreen() {
             )}
 
             <View style={styles.sectionHead}>
-                <Text style={text.kicker}>{filtered ? "Matching activity" : "All activity"}</Text>
+                <Text style={text.kicker}>
+                    {searching ? "Matching, all months" : filtered ? "Matching activity" : "All activity"}
+                </Text>
                 {filtered && (
                     <Pressable hitSlop={8} onPress={() => setFilter(NO_FILTER)} style={styles.showAll}>
                         <Text style={styles.showAllText}>Show all</Text>
@@ -245,8 +255,10 @@ export default function SpendingScreen() {
                 data={activity}
                 empty={
                     <Text style={styles.empty}>
-                        {filtered
-                            ? `Nothing in ${formatPeriod(period, monthFormat)} matches`
+                        {searching
+                            ? "Nothing matches"
+                            : filtered
+                              ? `Nothing in ${formatPeriod(period, monthFormat)} matches`
                             : `No activity in ${formatPeriod(period, monthFormat)}`}
                     </Text>
                 }

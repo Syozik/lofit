@@ -28,6 +28,7 @@ import { AppUpdate } from "./AppUpdate";
 import { Button } from "./Button";
 import { Segmented } from "./Choices";
 import { CurrencyPicker } from "./CurrencyPicker";
+import { ExportData } from "./ExportData";
 import { Field } from "./Field";
 import { Sheet } from "./Sheet";
 import { useToast } from "./Toast";
@@ -399,6 +400,10 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             </View>
 
             <RecurringList />
+
+            <View style={styles.divided}>
+                <ExportData />
+            </View>
 
             <View style={styles.divided}>
                 <AppUpdate />

@@ -55,3 +55,6 @@ export type { UpcomingSpend } from "./upcoming";
 export { upcomingSpend } from "./upcoming";
 export { tagsFromHistory, tagUsage, topTags } from "./tags";
 export { followsSymbol, quoteFor, quoteTicker } from "./quote";
+export type { MonthFlow } from "./cashflow";
+export { FLOW_MONTHS, flowNote, flowPeak, flowWindow, monthlyFlow } from "./cashflow";
+export { exportFileName, transactionsCsv } from "./csv";

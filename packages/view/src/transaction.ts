@@ -7,6 +7,18 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", {
     timeZone: "UTC",
 });
 
+const datedFormat = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+});
+
+function dayOf(occurredAt: string): string {
+    const thisYear = occurredAt.slice(0, 4) === new Date().toISOString().slice(0, 4);
+    return (thisYear ? dayFormat : datedFormat).format(new Date(occurredAt));
+}
+
 export type MetaParts = {
     lead: string;
     tags: { id: string; name: string }[];
@@ -38,7 +50,7 @@ export function metaParts(
             : "";
 
     return {
-        lead: [dayFormat.format(new Date(transaction.occurredAt)), paid].filter(Boolean).join(" · "),
+        lead: [dayOf(transaction.occurredAt), paid].filter(Boolean).join(" · "),
         tags: transaction.tagIds.map((id) => ({ id, name: tagNames.get(id) ?? "Unknown tag" })),
         kind: KIND_LABELS[transaction.kind],
         where,

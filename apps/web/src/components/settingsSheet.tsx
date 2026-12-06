@@ -8,11 +8,14 @@ import {
     useRemoveRecurringBuy,
     useUpdateRecurring,
     useUpdateRecurringBuy,
+    useAccounts,
+    useTags,
+    useTransactions,
     useUpdateSettings,
 } from "@lofit/api";
 import { cadenceLabel, euros, formatAmount, withSymbol } from "@lofit/domain";
 import type { Recurring, RecurringBuy } from "@lofit/domain";
-import { dayFormat, parsePositive } from "@lofit/view";
+import { dayFormat, exportFileName, parsePositive, transactionsCsv } from "@lofit/view";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ThemePreference } from "../theme";
@@ -27,6 +30,44 @@ const THEMES: { value: ThemePreference; label: string }[] = [
     { value: "light", label: "Light" },
     { value: "dark", label: "Dark" },
 ];
+
+function ExportData() {
+    const transactions = useTransactions().data;
+    const accounts = useAccounts().data;
+    const tags = useTags().data;
+    const count = transactions?.length ?? 0;
+
+    function download() {
+        if (!transactions || !accounts || !tags) return;
+        const csv = transactionsCsv(
+            transactions,
+            new Map(tags.map((tag) => [tag.id, tag.name])),
+            new Map(accounts.map((account) => [account.id, account.name])),
+        );
+        const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = exportFileName(new Date().toISOString().slice(0, 10));
+        link.click();
+        URL.revokeObjectURL(url);
+    }
+
+    return (
+        <div className="field">
+            <span>Export</span>
+            <button
+                className="btn btn-secondary"
+                disabled={!transactions || !accounts || !tags || count === 0}
+                onClick={download}
+            >
+                Download transactions (CSV)
+            </button>
+            <span className="gate-hint">
+                {count === 0 ? "Nothing to export yet." : `${count} ${count === 1 ? "entry" : "entries"}, newest first.`}
+            </span>
+        </div>
+    );
+}
 
 function ChangePassword({ onSaved }: { onSaved: (message: string) => void }) {
     const [open, setOpen] = useState(false);
@@ -421,6 +462,8 @@ export function SettingsSheet({ onClose, onSaved }: Props) {
                 </label>
 
                 <RecurringList />
+
+                <ExportData />
 
                 <ChangePassword onSaved={onSaved} />
 

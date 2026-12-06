@@ -181,10 +181,11 @@ function entries(count: number): string {
 
 type Props = {
     entry?: Transaction | undefined;
+    kind?: "expense" | "income" | undefined;
     onClose: () => void;
 };
 
-export function EntrySheet({ entry, onClose }: Props) {
+export function EntrySheet({ entry, kind, onClose }: Props) {
     const { colors } = useTheme();
     const styles = useStyles(makeStyles);
     const fieldStyles = useStyles(makeFieldStyles);
@@ -205,7 +206,7 @@ export function EntrySheet({ entry, onClose }: Props) {
     const [shot, setShot] = useState<Screenshot | null>(null);
     const [queue, setQueue] = useState<Queue | null>(null);
 
-    const [mode, setMode] = useState<EntryMode>(entry?.kind ?? "expense");
+    const [mode, setMode] = useState<EntryMode>(entry?.kind ?? kind ?? "expense");
     const typed = entry?.original ?? entry;
     const [amount, setAmount] = useState(typed ? (Math.abs(typed.amount) / 100).toFixed(2) : "");
     const [name, setName] = useState(entry?.name ?? "");

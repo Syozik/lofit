@@ -20,9 +20,13 @@ import {
     dayFormat,
     filterOptions,
     filterTransactions,
+    flowNote,
+    flowPeak,
+    flowWindow,
     isFiltered,
     litSlices,
     matchedKeys,
+    monthlyFlow,
     monthName,
     NO_FILTER,
     shortMoney,
@@ -34,7 +38,7 @@ import {
     UNTAGGED_KEY,
     upcomingSpend,
 } from "@lofit/view";
-import type { BudgetStatus, FilterOption, SpendFilter } from "@lofit/view";
+import type { BudgetStatus, FilterOption, MonthFlow, SpendFilter } from "@lofit/view";
 import { BudgetSheet } from "./budgetSheet";
 import { Donut } from "./donut";
 import { EntrySheet } from "./entrySheet";
@@ -122,6 +126,64 @@ function MonthStep({
     );
 }
 
+function CashFlow({
+    flows,
+    period,
+    matching,
+    onPick,
+}: {
+    flows: readonly MonthFlow[];
+    period: string;
+    matching: boolean;
+    onPick: (period: string) => void;
+}) {
+    const peak = flowPeak(flows);
+    const chosen = flows.find((flow) => flow.period === period);
+    const hasIncome = flows.some((flow) => flow.income > 0);
+    const note = flowNote(flows, period);
+    return (
+        <div className="panel spend-flow">
+            <div className="section-head">
+                <span className="kicker">{matching ? "Matching, by month" : "By month"}</span>
+                <span className="spend-flow-legend">
+                    <i className="spent" />
+                    Spent
+                    {hasIncome && (
+                        <>
+                            <i className="income" />
+                            Income
+                        </>
+                    )}
+                </span>
+            </div>
+            <div className="spend-flow-plot">
+                {flows.map((flow) => (
+                    <button
+                        key={flow.period}
+                        className={`spend-flow-month ${flow.period === period ? "selected" : ""}`}
+                        aria-pressed={flow.period === period}
+                        title={`${formatPeriod(flow.period)} · ${shortMoney(flow.spent)} spent${hasIncome ? ` · ${shortMoney(flow.income)} income` : ""}`}
+                        onClick={() => onPick(flow.period)}
+                    >
+                        <span className="spend-flow-bars">
+                            <i className="spent" style={{ height: `${(flow.spent / peak) * 100}%` }} />
+                            {hasIncome && <i className="income" style={{ height: `${(flow.income / peak) * 100}%` }} />}
+                        </span>
+                        <span className="spend-flow-label">{monthName(flow.period, "short")}</span>
+                    </button>
+                ))}
+            </div>
+            {chosen && (
+                <span className="spend-flow-note">
+                    {shortMoney(chosen.spent)} spent
+                    {hasIncome ? ` · ${shortMoney(chosen.income)} income` : ""}
+                    {note ? ` · ${note}` : ""}
+                </span>
+            )}
+        </div>
+    );
+}
+
 const FILTER_TAGS_SHOWN = 6;
 
 function FilterBar({
@@ -145,7 +207,7 @@ function FilterBar({
                 <input
                     className="input"
                     type="search"
-                    aria-label="Search this month"
+                    aria-label="Search all months"
                     placeholder="Name, tag, or account"
                     value={filter.query}
                     onChange={(event) => onChange({ ...filter, query: event.target.value })}
@@ -227,14 +289,17 @@ export function SpendingTab() {
     const tagNames = new Map(tags.data.map((tag) => [tag.id, tag.name]));
     const monthly = inPeriod(transactions.data, period);
     const filtered = isFiltered(filter);
-    const shown = filtered ? filterTransactions(monthly, filter, tagNames, accountNames) : monthly;
+    const searching = filter.query.trim() !== "";
+    const everything = filtered ? filterTransactions(transactions.data, filter, tagNames, accountNames) : transactions.data;
+    const shown = filtered ? inPeriod(everything, period) : monthly;
+    const flows = monthlyFlow(everything, flowWindow(period, latest));
     const options = filterOptions(monthly, tags.data, accountNames, filter);
     const summary = spendByTag(monthly, expenseBudgets, tags.data, period);
     const matching = spendByTag(shown, expenseBudgets, tags.data, period);
     const matched = matchedKeys(matching);
     const { slices, tagsOf } = spendSlices(summary.tags, tags.data);
     const lit = filtered ? litSlices(tagsOf, matched) : undefined;
-    const activity = byRecency(shown);
+    const activity = byRecency(searching ? everything : shown);
     const budgeted = summary.tags.flatMap((row) => (row.budget ? [{ ...row, budget: row.budget }] : []));
     const due = upcomingSpend(recurring.data ?? [], period, new Date().toISOString().slice(0, 10));
     const total = budgetStatus(summary.spent, summary.budgeted, period, due.total);
@@ -312,6 +377,9 @@ export function SpendingTab() {
                                 />
                             </div>
                         )}
+                        {earliest < latest && (
+                            <CashFlow flows={flows} period={period} matching={filtered} onPick={step} />
+                        )}
                         <div className="panel spend-cats">
                             <div className="section-head">
                                 <span className="kicker">Budgets</span>
@@ -381,7 +449,9 @@ export function SpendingTab() {
 
                     <div className="section recent-section tight panel">
                         <div className="section-head">
-                            <span className="kicker">{filtered ? "Matching activity" : "All activity"}</span>
+                            <span className="kicker">
+                                {searching ? "Matching, all months" : filtered ? "Matching activity" : "All activity"}
+                            </span>
                             {filtered && (
                                 <button
                                     className="btn btn-ghost section-action"
@@ -394,8 +464,10 @@ export function SpendingTab() {
                         <div className="recent">
                             {activity.length === 0 && (
                                 <span className="recent-empty">
-                                    {filtered
-                                        ? `Nothing in ${monthName(period, "long")} matches`
+                                    {searching
+                                        ? "Nothing matches"
+                                        : filtered
+                                          ? `Nothing in ${monthName(period, "long")} matches`
                                         : `No activity in ${monthName(period, "long")}`}
                                 </span>
                             )}

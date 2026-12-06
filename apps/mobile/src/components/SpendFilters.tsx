@@ -33,7 +33,7 @@ export function SpendFilters({ filter, options, usage, onChange }: Props) {
                     onChangeText={(query) => onChange({ ...filter, query })}
                     placeholder="Name, tag, or amount"
                     placeholderTextColor={colors.muted}
-                    accessibilityLabel="Search this month"
+                    accessibilityLabel="Search all months"
                     autoCapitalize="none"
                     autoCorrect={false}
                     returnKeyType="search"

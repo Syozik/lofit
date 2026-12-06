@@ -773,6 +773,91 @@
     color: var(--color-accent-300);
 }
 
+.spend-flow {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.spend-flow-legend {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--color-neutral-400);
+}
+
+.spend-flow-legend i {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+}
+
+.spend-flow-legend i + i,
+.spend-flow-legend i.income {
+    margin-left: 8px;
+}
+
+.spend-flow i.spent {
+    background: var(--color-accent-400);
+}
+
+.spend-flow i.income {
+    background: var(--color-accent-600);
+}
+
+.spend-flow-plot {
+    display: flex;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+
+.spend-flow-month {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 0 0 4px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    font: inherit;
+    font-size: 11px;
+    color: var(--color-neutral-600);
+    cursor: pointer;
+}
+
+.spend-flow-month:hover .spend-flow-bars {
+    opacity: 0.8;
+}
+
+.spend-flow-month.selected {
+    border-bottom-color: var(--color-accent);
+    color: var(--color-text);
+    font-weight: 500;
+}
+
+.spend-flow-bars {
+    height: 72px;
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+.spend-flow-bars i {
+    width: 10px;
+    min-height: 0;
+    border-radius: 4px 4px 0 0;
+    transition: height 0.3s;
+}
+
+.spend-flow-note {
+    font-size: 12px;
+    color: var(--color-neutral-400);
+    font-variant-numeric: tabular-nums;
+}
+
 .spend-filters {
     display: flex;
     flex-direction: column;
