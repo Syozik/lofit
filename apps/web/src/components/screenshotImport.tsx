@@ -1,6 +1,5 @@
-import { ApiError, useImportScreenshot } from "@lofit/api";
+import { ApiError } from "@lofit/api";
 import type { Screenshot } from "@lofit/api";
-import type { ScreenshotImport as Found } from "@lofit/domain";
 import { useEffect, useLayoutEffect, useState } from "react";
 
 type MediaType = Screenshot["mediaType"];
@@ -61,32 +60,33 @@ function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : "Something went wrong";
 }
 
-type Stage =
+type Found = { drafts: readonly unknown[]; skipped: number };
+
+type Stage<T extends Found> =
     | { step: "reading" }
     | { step: "failed"; message: string }
-    | { step: "found"; found: Found };
+    | { step: "found"; found: T };
 
-type Props = {
+type Props<T extends Found> = {
     file: File;
+    read: (screenshot: Screenshot) => Promise<T>;
+    what?: string;
     onBack: () => void;
     onClose: () => void;
-    onFound: (found: Found) => void;
+    onFound: (found: T) => void;
 };
 
-export function ScreenshotImport({ file, onBack, onClose, onFound }: Props) {
-    const read = useImportScreenshot();
-    const [stage, setStage] = useState<Stage>({ step: "reading" });
+export function ScreenshotImport<T extends Found>({ file, read, what = "entries", onBack, onClose, onFound }: Props<T>) {
+    const [stage, setStage] = useState<Stage<T>>({ step: "reading" });
 
     const statement = isStatement(file);
     const source = statement ? "statement" : "screenshot";
-
-    const { mutateAsync } = read;
 
     useEffect(() => {
         if (stage.step !== "reading") return;
         let live = true;
         encode(file)
-            .then(mutateAsync)
+            .then(read)
             .then(
                 (found) => {
                     if (live) setStage({ step: "found", found });
@@ -98,7 +98,7 @@ export function ScreenshotImport({ file, onBack, onClose, onFound }: Props) {
         return () => {
             live = false;
         };
-    }, [file, stage.step, mutateAsync]);
+    }, [file, stage.step, read]);
 
     useLayoutEffect(() => {
         if (stage.step === "found" && stage.found.drafts.length > 0) onFound(stage.found);
@@ -162,7 +162,7 @@ export function ScreenshotImport({ file, onBack, onClose, onFound }: Props) {
             </div>
             <div className="import-status">
                 <span className="import-status-note">
-                    {skippedNote ?? `No entries could be read from this ${source}.`}
+                    {skippedNote ?? `No ${what} could be read from this ${source}.`}
                 </span>
             </div>
             <div className="sheet-actions">

@@ -173,6 +173,7 @@ export const tradePatchSchema = z.object({
 export const sellHoldingSchema = z.object({
     quantity: z.number().positive().max(1e12),
     price: centsSchema.refine((price) => price > 0, "Price must be positive"),
+    day: daySchema.optional(),
 });
 
 export const newGroupSchema = z.object({

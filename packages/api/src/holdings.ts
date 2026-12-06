@@ -32,10 +32,11 @@ export async function sellHolding(order: {
     id: string;
     quantity: number;
     price: number;
+    day?: string;
 }): Promise<{ sold: number; proceeds: number; realised: number }> {
     const response = await api().holdings[":id"].sell.$post({
         param: { id: order.id },
-        json: { quantity: order.quantity, price: order.price },
+        json: { quantity: order.quantity, price: order.price, ...(order.day ? { day: order.day } : {}) },
     });
     if (!response.ok) throw await apiError(response);
     return fromJson(await response.json());

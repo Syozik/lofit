@@ -77,10 +77,15 @@ export function useNetWorthTrend(
             ? []
             : trades
                   .filter((trade) => trade.side === "buy" && invested.has(trade.holdingId))
-                  .map((trade) => points.find((point) => point.at.slice(0, 10) >= trade.day))
-                  .filter((point) => point !== undefined && point !== first),
+                  .map((trade) => points.findIndex((point) => point.at.slice(0, 10) >= trade.day))
+                  .filter((index) => index > 0),
     );
-    const buys = [...boughtOn].flatMap((point) => (point ? [{ t: Date.parse(point.at), value: point.value }] : []));
+    const buys = [...boughtOn].flatMap((index) => {
+        const before = points[index - 1];
+        const after = points[index];
+        if (!before || !after) return [];
+        return [{ t: (Date.parse(before.at) + Date.parse(after.at)) / 2, value: (before.value + after.value) / 2 }];
+    });
     const focus = hover === null ? undefined : points[hover];
     const shown = focus ?? last;
 

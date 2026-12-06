@@ -1844,11 +1844,11 @@
 
 .price-buy {
     position: absolute;
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    background: var(--color-surface);
-    border: 1.5px solid var(--color-accent);
+    background: var(--color-text);
+    box-shadow: 0 0 0 2px var(--color-surface);
     transform: translate(-50%, -50%);
     pointer-events: none;
 }

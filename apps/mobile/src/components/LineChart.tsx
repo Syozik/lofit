@@ -139,10 +139,10 @@ export function LineChart({
                                     key={index}
                                     cx={x(dot.t)}
                                     cy={y(dot.value)}
-                                    r={3}
-                                    fill={colors.surface}
-                                    stroke={colors.accent}
-                                    strokeWidth={1.5}
+                                    r={4}
+                                    fill={colors.text}
+                                    stroke={colors.surface}
+                                    strokeWidth={2}
                                 />
                             ))}
                             {focus && (

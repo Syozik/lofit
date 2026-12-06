@@ -361,6 +361,7 @@ export const holdingsRoute = new Hono<AuthEnv>()
                         currency: sold.currency,
                         cost: result.proceeds,
                         costCurrency: held.costCurrency,
+                        ...(order.day ? { day: order.day } : {}),
                     });
                 } else {
                     await tx.delete(holdings).where(eq(holdings.id, id));

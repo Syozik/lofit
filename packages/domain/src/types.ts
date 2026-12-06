@@ -1,4 +1,5 @@
 import type { Cents } from "./money";
+import type { QuoteRef } from "./quote";
 
 export const PROVENANCES = ["synced", "manual", "derived"] as const;
 
@@ -60,6 +61,27 @@ export interface ImportDraft {
 export interface ScreenshotImport {
     drafts: ImportDraft[];
     skipped: number;
+}
+
+export interface HoldingDraft {
+    side: TradeSide;
+    symbol: string;
+    name: string;
+    type: AssetType;
+    quantity: number;
+    price: Cents;
+    currency: string;
+    day: string;
+    accountId?: string;
+    holdingId?: string;
+    quote?: QuoteRef;
+    tried?: string;
+}
+
+export interface HoldingImport {
+    drafts: HoldingDraft[];
+    skipped: number;
+    unmatched: number;
 }
 
 export interface Budget {

@@ -5,8 +5,11 @@ import {
     useAddTag,
     useAddRecurring,
     useAddTransaction,
+    useImportHoldings,
+    useImportScreenshot,
     useRates,
     useRenameTag,
+    useSellHolding,
     useTags,
     useTransactions,
     useUpdateTransaction,
@@ -33,6 +36,8 @@ import type {
     BuyBasis,
     Cadence,
     Currency,
+    HoldingDraft,
+    HoldingImport,
     ImportDraft,
     QuoteRef,
     NewHolding,
@@ -82,6 +87,18 @@ function addedOf(queue: Queue): string {
     return `Added ${queue.added} of ${queue.drafts.length} entries`;
 }
 
+type Trades = {
+    drafts: readonly HoldingDraft[];
+    at: number;
+    added: number;
+    skipped: number;
+    unmatched: number;
+};
+
+function loggedOf(trades: Trades): string {
+    return `Logged ${trades.added} of ${trades.drafts.length} trades`;
+}
+
 type Props = {
     entry?: Transaction;
     onClose: () => void;
@@ -106,6 +123,9 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
     const show = useToast();
     const updateEntry = useUpdateTransaction();
     const addRecurring = useAddRecurring();
+    const sell = useSellHolding();
+    const { mutateAsync: readEntries } = useImportScreenshot();
+    const { mutateAsync: readHoldings } = useImportHoldings();
 
     const [mode, setMode] = useState<EntryMode>(entry?.kind ?? "expense");
     const typed = entry?.original ?? entry;
@@ -133,11 +153,16 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
     const [liveSymbol, setLiveSymbol] = useState("");
     const [ownTicker, setOwnTicker] = useState(false);
     const [screenshot, setScreenshot] = useState<File | null>(null);
+    const [forHoldings, setForHoldings] = useState(false);
     const [queue, setQueue] = useState<Queue | null>(null);
+    const [trades, setTrades] = useState<Trades | null>(null);
     const picker = useRef<HTMLInputElement>(null);
 
     const editing = entry !== undefined;
     const draft = queue?.drafts[queue.at];
+    const trade = trades?.drafts[trades.at];
+    const selling = trade?.side === "sell";
+    const importing = queue !== null || trades !== null;
     const isHolding = mode === "holding";
     const fitting = isHolding ? [] : tagsFor(tags ?? [], mode);
     const chosenIds = tagIds.filter((id) => fitting.some((tag) => tag.id === id));
@@ -147,7 +172,7 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
 
     function describe(next: string) {
         setName(next);
-        if (editing || queue || tagsTouched || mode === "holding" || mode === "transfer") return;
+        if (editing || importing || tagsTouched || mode === "holding" || mode === "transfer") return;
         setTagIds(tagsFromHistory(history ?? [], next, mode) ?? []);
     }
 
@@ -156,6 +181,10 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
 
     const investing = new Set(investingGroups(groups ?? []).map((group) => group.id));
     const brokerages = (accounts ?? []).filter((account) => investing.has(account.groupId));
+    const custodians =
+        custodianId && !brokerages.some((account) => account.id === custodianId)
+            ? [...brokerages, ...(accounts ?? []).filter((account) => account.id === custodianId)]
+            : brokerages;
 
     const from = fromId || accounts?.[0]?.id || "";
     const heldAt = custodianId || brokerages[0]?.id || "";
@@ -179,10 +208,18 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
         ? !value || !units || !symbol.trim() || !heldAt || !day
         : !value || !from || (mode === "transfer" && (!to || to === from));
 
-    const pending = addEntry.isPending || addPosition.isPending || updateEntry.isPending;
+    const pending = addEntry.isPending || addPosition.isPending || updateEntry.isPending || sell.isPending;
+
+    const pick = useCallback(
+        (file: File) => {
+            setForHoldings(mode === "holding");
+            setScreenshot(file);
+        },
+        [mode],
+    );
 
     useEffect(() => {
-        if (editing || screenshot || queue) return;
+        if (editing || screenshot || importing) return;
 
         function paste(event: ClipboardEvent) {
             const image = [...(event.clipboardData?.files ?? [])].find((file) =>
@@ -190,12 +227,12 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
             );
             if (!image) return;
             event.preventDefault();
-            setScreenshot(image);
+            pick(image);
         }
 
         document.addEventListener("paste", paste);
         return () => document.removeEventListener("paste", paste);
-    }, [editing, screenshot, queue]);
+    }, [editing, screenshot, importing, pick]);
 
     const fill = useCallback((next: ImportDraft, account: string) => {
         setMode(next.kind);
@@ -229,6 +266,46 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
         [screenshot, from, fill],
     );
 
+    const fillTrade = useCallback((next: HoldingDraft) => {
+        setMode("holding");
+        setSymbol(next.symbol);
+        setName(next.name);
+        setAssetType(next.type);
+        setQuantity(String(next.quantity));
+        setAmount((next.price / 100).toFixed(2));
+        setCurrency(isCurrency(next.currency) ? next.currency : null);
+        setDay(next.day);
+        setCustodianId(next.accountId ?? "");
+        setPayerId(PAID_ELSEWHERE);
+        setOwnTicker(true);
+        setLiveSymbol(next.quote ? (next.quote.source === "yahoo" ? next.quote.symbol : next.quote.id) : "");
+        setRepeats("");
+    }, []);
+
+    const beginTrades = useCallback(
+        (found: HoldingImport) => {
+            const first = found.drafts[0];
+            if (!first) return;
+            setTrades({ drafts: found.drafts, at: 0, added: 0, skipped: found.skipped, unmatched: found.unmatched });
+            fillTrade(first);
+            setScreenshot(null);
+        },
+        [fillTrade],
+    );
+
+    function advanceTrades(added: number) {
+        if (!trades) return;
+        const at = trades.at + 1;
+        const next = trades.drafts[at];
+        if (!next) {
+            onSaved(loggedOf({ ...trades, added }));
+            onClose();
+            return;
+        }
+        setTrades({ ...trades, at, added });
+        fillTrade(next);
+    }
+
     function advance(added: number) {
         if (!queue) return;
         const at = queue.at + 1;
@@ -244,6 +321,7 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
 
     function close() {
         if (queue && queue.added > 0) onSaved(addedOf(queue));
+        if (trades && trades.added > 0) onSaved(loggedOf(trades));
         onClose();
     }
 
@@ -324,10 +402,22 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
 
         addPosition.mutate(holding, {
             onSuccess: () => {
+                if (trades) {
+                    advanceTrades(trades.added + 1);
+                    return;
+                }
                 onSaved(`Added ${ticker}`);
                 onClose();
             },
         });
+    }
+
+    function saveSale(price: number, count: number) {
+        if (!trade?.holdingId) return;
+        sell.mutate(
+            { id: trade.holdingId, quantity: count, price: euros(price), day },
+            { onSuccess: () => advanceTrades((trades?.added ?? 0) + 1) },
+        );
     }
 
     function saveTransaction(input: number) {
@@ -389,7 +479,8 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
     function save() {
         if (blocked || !value) return;
         if (isHolding) {
-            if (units) saveHolding(value, units);
+            if (units && selling) saveSale(value, units);
+            else if (units) saveHolding(value, units);
             return;
         }
         saveTransaction(value);
@@ -398,21 +489,57 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
     if (screenshot) {
         return (
             <Sheet label={screenshot.type === "application/pdf" ? "From statement" : "From screenshot"} onClose={onClose}>
-                <ScreenshotImport
-                    file={screenshot}
-                    onBack={() => setScreenshot(null)}
-                    onClose={onClose}
-                    onFound={begin}
-                />
+                {forHoldings ? (
+                    <ScreenshotImport
+                        file={screenshot}
+                        read={readHoldings}
+                        what="holdings or trades"
+                        onBack={() => setScreenshot(null)}
+                        onClose={onClose}
+                        onFound={beginTrades}
+                    />
+                ) : (
+                    <ScreenshotImport
+                        file={screenshot}
+                        read={readEntries}
+                        onBack={() => setScreenshot(null)}
+                        onClose={onClose}
+                        onFound={begin}
+                    />
+                )}
             </Sheet>
         );
     }
 
     return (
         <Sheet label={editing ? "Edit entry" : "Log an entry"} onClose={close}>
-            <div className={`sheet-head ${queue ? "import-head" : ""}`}>
+            <div className={`sheet-head ${importing ? "import-head" : ""}`}>
                 <h4 className="sheet-title">{editing ? "Edit entry" : "Log an entry"}</h4>
-                {queue ? (
+                {trades ? (
+                    <>
+                        <span className="sheet-note">
+                            From screenshot · {trades.at + 1} of {trades.drafts.length}
+                        </span>
+                        <button
+                            className="btn btn-ghost sheet-import"
+                            disabled={pending}
+                            onClick={() => advanceTrades(trades.added)}
+                        >
+                            Skip
+                        </button>
+                        {trades.at === 0 && trades.skipped > 0 && (
+                            <span className="sheet-note import-skipped">
+                                Skipped {trades.skipped} already logged
+                            </span>
+                        )}
+                        {trades.at === 0 && trades.unmatched > 0 && (
+                            <span className="sheet-note import-skipped">
+                                Left out {trades.unmatched} {trades.unmatched === 1 ? "sale" : "sales"} of holdings you
+                                don't have
+                            </span>
+                        )}
+                    </>
+                ) : queue ? (
                     <>
                         <span className="sheet-note">
                             From {queue.source} · {queue.at + 1} of {queue.drafts.length}
@@ -430,10 +557,8 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                             </span>
                         )}
                     </>
-                ) : editing || isHolding ? (
-                    <span className="sheet-note">
-                        {isHolding ? "Manual · price per unit" : "Manual"}
-                    </span>
+                ) : editing ? (
+                    <span className="sheet-note">Manual</span>
                 ) : (
                     <button
                         className="btn btn-ghost sheet-import"
@@ -441,7 +566,7 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                         onClick={() => picker.current?.click()}
                     >
                         <ImagePlus size={15} strokeWidth={1.5} aria-hidden />
-                        From screenshot or statement
+                        {isHolding ? "From screenshot" : "From screenshot or statement"}
                     </button>
                 )}
                 <input
@@ -452,12 +577,12 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                     onChange={(event) => {
                         const file = event.target.files?.[0];
                         event.target.value = "";
-                        if (file) setScreenshot(file);
+                        if (file) pick(file);
                     }}
                 />
             </div>
 
-            <div className="seg sheet-kinds">
+            <div className="seg sheet-kinds" hidden={trades !== null}>
                 {(editing || queue ? TRANSACTION_MODES : MODES).map((option) => (
                     <label key={option} className="seg-opt">
                         <input
@@ -476,6 +601,7 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                     {currencySymbol(currency)}
                     <select
                         aria-label="Currency"
+                        disabled={selling}
                         value={currency}
                         onChange={(event) => setCurrency(event.target.value as Currency)}
                     >
@@ -496,6 +622,8 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                     onChange={(event) => setAmount(event.target.value)}
                 />
             </div>
+
+            {isHolding && <span className="sheet-fx">Price per unit</span>}
 
             {currency !== booking && !isHolding && (
                 <span className="sheet-fx">
@@ -527,7 +655,17 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                 </span>
             )}
 
-            {isHolding ? (
+            {trade && !isCurrency(trade.currency) && (
+                <span className="import-warning">Shown in {trade.currency} on the screenshot — check the price</span>
+            )}
+
+            {trade?.tried && !ticker.trim() && (
+                <span className="import-warning">
+                    No live price found for {trade.tried} — add the live price symbol, or keep the price you typed
+                </span>
+            )}
+
+            {selling ? null : isHolding ? (
                 <div className="sheet-chips">
                     {ASSET_TYPES.map((key) => (
                         <button
@@ -625,6 +763,7 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                                     autoComplete="off"
                                     className="input sheet-symbol"
                                     placeholder="VWRL"
+                                    disabled={selling}
                                     value={symbol}
                                     onChange={(event) => setSymbol(event.target.value)}
                                 />
@@ -642,75 +781,79 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                             </label>
                         </div>
 
-                        <label className="field">
-                            <span>Name</span>
-                            <input
-                                autoComplete="off"
-                                className="input"
-                                placeholder="Vanguard FTSE All-World"
-                                value={name}
-                                onChange={(event) => setName(event.target.value)}
-                            />
-                        </label>
+                        {!selling && (
+                            <>
+                                <label className="field">
+                                    <span>Name</span>
+                                    <input
+                                        autoComplete="off"
+                                        className="input"
+                                        placeholder="Vanguard FTSE All-World"
+                                        value={name}
+                                        onChange={(event) => setName(event.target.value)}
+                                    />
+                                </label>
 
-                        <label className="field">
-                            <span>Live price symbol</span>
-                            <input
-                                autoComplete="off"
-                                className="input sheet-symbol"
-                                placeholder={assetType === "crypto" ? "bitcoin" : "GOOGL"}
-                                value={ticker}
-                                onChange={(event) => {
-                                    setOwnTicker(true);
-                                    setLiveSymbol(event.target.value);
-                                }}
-                            />
-                            <span className="sheet-hint">
-                                {assetType === "crypto"
-                                    ? "CoinGecko id · empty keeps the price you typed"
-                                    : "NASDAQ and NYSE need no suffix · European listings do, e.g. VWRL.AS"}
-                            </span>
-                        </label>
+                                <label className="field">
+                                    <span>Live price symbol</span>
+                                    <input
+                                        autoComplete="off"
+                                        className="input sheet-symbol"
+                                        placeholder={assetType === "crypto" ? "bitcoin" : "GOOGL"}
+                                        value={ticker}
+                                        onChange={(event) => {
+                                            setOwnTicker(true);
+                                            setLiveSymbol(event.target.value);
+                                        }}
+                                    />
+                                    <span className="sheet-hint">
+                                        {assetType === "crypto"
+                                            ? "CoinGecko id · empty keeps the price you typed"
+                                            : "NASDAQ and NYSE need no suffix · European listings do, e.g. VWRL.AS"}
+                                    </span>
+                                </label>
 
-                        <div className="sheet-pair">
-                            <label className="field">
-                                <span>Held at</span>
-                                <select
-                                    className="input"
-                                    value={heldAt}
-                                    onChange={(event) => setCustodianId(event.target.value)}
-                                >
-                                    {brokerages.map((account) => (
-                                        <option key={account.id} value={account.id}>
-                                            {account.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
+                                <div className="sheet-pair">
+                                    <label className="field">
+                                        <span>Held at</span>
+                                        <select
+                                            className="input"
+                                            value={heldAt}
+                                            onChange={(event) => setCustodianId(event.target.value)}
+                                        >
+                                            {custodians.map((account) => (
+                                                <option key={account.id} value={account.id}>
+                                                    {account.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
 
-                            <label className="field">
-                                <span>Paid from</span>
-                                <select
-                                    className="input"
-                                    value={paidFrom ?? PAID_ELSEWHERE}
-                                    onChange={(event) => setPayerId(event.target.value)}
-                                >
-                                    {accounts?.map((account) => (
-                                        <option key={account.id} value={account.id}>
-                                            {account.name}
-                                        </option>
-                                    ))}
-                                    <option value={PAID_ELSEWHERE}>Other</option>
-                                </select>
-                            </label>
-                        </div>
-                        {paidFrom === null && (
-                            <span className="gate-hint">Paid outside your accounts, nothing is deducted.</span>
+                                    <label className="field">
+                                        <span>Paid from</span>
+                                        <select
+                                            className="input"
+                                            value={paidFrom ?? PAID_ELSEWHERE}
+                                            onChange={(event) => setPayerId(event.target.value)}
+                                        >
+                                            {accounts?.map((account) => (
+                                                <option key={account.id} value={account.id}>
+                                                    {account.name}
+                                                </option>
+                                            ))}
+                                            <option value={PAID_ELSEWHERE}>Other</option>
+                                        </select>
+                                    </label>
+                                </div>
+                                {paidFrom === null && (
+                                    <span className="gate-hint">Paid outside your accounts, nothing is deducted.</span>
+                                )}
+                            </>
                         )}
 
                         <div className="sheet-when">
                             <label className="field">
-                                <span>Bought on</span>
+                                <span>{selling ? "Sold on" : "Bought on"}</span>
                                 <input
                                     autoComplete="off"
                                     className="input"
@@ -720,22 +863,30 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                                     onChange={(event) => setDay(event.target.value)}
                                 />
                             </label>
-                            <label className="field">
-                                <span>Repeats</span>
-                                <select
-                                    className="input"
-                                    value={repeats}
-                                    onChange={(event) => setRepeats(event.target.value as Cadence | "")}
-                                >
-                                    <option value="">Doesn't repeat</option>
-                                    {CADENCES.map((cadence) => (
-                                        <option key={cadence} value={cadence}>
-                                            {CADENCE_LABELS[cadence]}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
+                            {!trades && (
+                                <label className="field">
+                                    <span>Repeats</span>
+                                    <select
+                                        className="input"
+                                        value={repeats}
+                                        onChange={(event) => setRepeats(event.target.value as Cadence | "")}
+                                    >
+                                        <option value="">Doesn't repeat</option>
+                                        {CADENCES.map((cadence) => (
+                                            <option key={cadence} value={cadence}>
+                                                {CADENCE_LABELS[cadence]}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )}
                         </div>
+
+                        {selling && (
+                            <span className="gate-hint">
+                                The money goes to {accountOf(heldAt)?.name ?? "the account it's held at"}.
+                            </span>
+                        )}
 
                         {repeats && (
                             <>
@@ -763,7 +914,7 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
 
                         {value && units && (
                             <span className="sheet-total">
-                                Position value {money(currency, value * units)}
+                                {selling ? "Sale value" : "Position value"} {money(currency, value * units)}
                             </span>
                         )}
                     </>
@@ -863,7 +1014,7 @@ export function EntrySheet({ entry, onClose, onSaved }: Props) {
                     disabled={blocked || pending}
                     onClick={save}
                 >
-                    {isHolding ? "Add holding" : value ? "Save entry" : "Enter an amount"}
+                    {selling ? "Record sale" : isHolding ? "Add holding" : value ? "Save entry" : "Enter an amount"}
                 </button>
             </div>
         </Sheet>

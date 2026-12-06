@@ -6,8 +6,10 @@ import {
     useAddTransaction,
     useRates,
     useGroups,
+    useImportHoldings,
     useImportScreenshot,
     useRenameTag,
+    useSellHolding,
     useTags,
     useTransactions,
     useUpdateTransaction,
@@ -34,6 +36,7 @@ import type {
     BuyBasis,
     Cadence,
     Currency,
+    HoldingDraft,
     ImportDraft,
     NewHolding,
     NewTransaction,
@@ -179,6 +182,18 @@ function entries(count: number): string {
     return count === 1 ? "1 entry" : `${count} entries`;
 }
 
+type Trades = {
+    drafts: readonly HoldingDraft[];
+    skipped: number;
+    unmatched: number;
+    at: number;
+    saved: number;
+};
+
+function loggedOf(trades: Trades, saved: number): string {
+    return `Logged ${saved} of ${trades.drafts.length === 1 ? "1 trade" : `${trades.drafts.length} trades`}`;
+}
+
 type Props = {
     entry?: Transaction | undefined;
     kind?: "expense" | "income" | undefined;
@@ -203,8 +218,12 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
     const online = useOnline();
     const guest = useGuest();
     const reading = useImportScreenshot();
+    const readingHoldings = useImportHoldings();
+    const sell = useSellHolding();
     const [shot, setShot] = useState<Screenshot | null>(null);
+    const [forHoldings, setForHoldings] = useState(false);
     const [queue, setQueue] = useState<Queue | null>(null);
+    const [trades, setTrades] = useState<Trades | null>(null);
 
     const [mode, setMode] = useState<EntryMode>(entry?.kind ?? kind ?? "expense");
     const typed = entry?.original ?? entry;
@@ -234,6 +253,8 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
     const [ownTicker, setOwnTicker] = useState(false);
 
     const editing = entry !== undefined;
+    const trade = trades?.drafts[trades.at];
+    const selling = trade?.side === "sell";
     const isHolding = mode === "holding";
     const allAccounts = accounts ?? [];
 
@@ -242,6 +263,10 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
 
     const investing = new Set(investingGroups(groups ?? []).map((group) => group.id));
     const brokerages = allAccounts.filter((account) => investing.has(account.groupId));
+    const custodians =
+        custodianId && !brokerages.some((account) => account.id === custodianId)
+            ? [...brokerages, ...allAccounts.filter((account) => account.id === custodianId)]
+            : brokerages;
 
     const from = fromId || allAccounts[0]?.id || "";
     const heldAt = custodianId || brokerages[0]?.id || "";
@@ -263,7 +288,7 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
 
     function describe(next: string) {
         setName(next);
-        if (editing || queue || tagsTouched || mode === "holding" || mode === "transfer") return;
+        if (editing || queue || trades || tagsTouched || mode === "holding" || mode === "transfer") return;
         setTagIds(tagsFromHistory(history ?? [], next, mode) ?? []);
     }
 
@@ -277,7 +302,7 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
         ? !value || !units || !symbol.trim() || !heldAt || !day
         : !value || !from || (mode === "transfer" && (!to || to === from));
 
-    const pending = (!queue && addEntry.isPending) || addPosition.isPending || updateEntry.isPending;
+    const pending = (!queue && addEntry.isPending) || addPosition.isPending || updateEntry.isPending || sell.isPending;
     const needsConnection = isHolding && !online;
 
     const foreign = currency !== displayCurrency();
@@ -352,10 +377,22 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
 
         addPosition.mutate(holding, {
             onSuccess: () => {
+                if (trades) {
+                    advanceTrades(trades, trades.saved + 1);
+                    return;
+                }
                 show(`Added ${ticker || shown}`);
                 onClose();
             },
         });
+    }
+
+    function saveSale(price: number, count: number) {
+        if (!trades || !trade?.holdingId) return;
+        sell.mutate(
+            { id: trade.holdingId, quantity: count, price: euros(price), day },
+            { onSuccess: () => advanceTrades(trades, trades.saved + 1) },
+        );
     }
 
     function saveTransaction(input: number) {
@@ -417,14 +454,33 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
                 show("This file is too large");
                 return;
             }
-            read(picked.screenshot);
+            read(picked.screenshot, isHolding);
         } catch {
             show("Couldn't open that file");
         }
     }
 
-    function read(screenshot: Screenshot) {
+    function read(screenshot: Screenshot, holdings: boolean) {
         setShot(screenshot);
+        setForHoldings(holdings);
+        if (holdings) {
+            readingHoldings.mutate(screenshot, {
+                onSuccess: (result) => {
+                    const first = result.drafts[0];
+                    if (!first) return;
+                    setTrades({
+                        drafts: result.drafts,
+                        skipped: result.skipped,
+                        unmatched: result.unmatched,
+                        at: 0,
+                        saved: 0,
+                    });
+                    fillTrade(first);
+                    setShot(null);
+                },
+            });
+            return;
+        }
         reading.mutate(screenshot, {
             onSuccess: (result) => {
                 if (result.drafts.length === 0) return;
@@ -458,6 +514,34 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
         setRenaming(null);
     }
 
+    function fillTrade(next: HoldingDraft) {
+        setMode("holding");
+        setSymbol(next.symbol);
+        setName(next.name);
+        setAssetType(next.type);
+        setQuantity(String(next.quantity));
+        setAmount((next.price / 100).toFixed(2));
+        setCurrency(isCurrency(next.currency) ? next.currency : null);
+        setDay(next.day);
+        setCustodianId(next.accountId ?? "");
+        setPayerId(PAID_ELSEWHERE);
+        setOwnTicker(true);
+        setLiveSymbol(next.quote ? (next.quote.source === "yahoo" ? next.quote.symbol : next.quote.id) : "");
+        setRepeating(false);
+    }
+
+    function advanceTrades(current: Trades, saved: number) {
+        const at = current.at + 1;
+        const next = current.drafts[at];
+        if (!next) {
+            show(loggedOf(current, saved));
+            onClose();
+            return;
+        }
+        setTrades({ ...current, at, saved });
+        fillTrade(next);
+    }
+
     function advance(current: Queue, saved: number) {
         const at = current.at + 1;
         const next = current.drafts[at];
@@ -472,18 +556,21 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
 
     function close() {
         if (queue && queue.saved > 0) show(`Added ${queue.saved} of ${entries(queue.drafts.length)}`);
+        if (trades && trades.saved > 0) show(loggedOf(trades, trades.saved));
         onClose();
     }
 
     function leaveImport() {
         reading.reset();
+        readingHoldings.reset();
         setShot(null);
     }
 
     function save() {
         if (blocked || !value) return;
         if (isHolding) {
-            if (units) saveHolding(value, units);
+            if (units && selling) saveSale(value, units);
+            else if (units) saveHolding(value, units);
             return;
         }
         saveTransaction(value);
@@ -494,10 +581,10 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
         return (
             <Sheet title={statement ? "From statement" : "From screenshot"} onClose={onClose}>
                 <ScreenshotImportView
-                    reading={reading}
+                    reading={forHoldings ? readingHoldings : reading}
                     statement={statement}
                     onBack={leaveImport}
-                    onRetry={() => read(shot)}
+                    onRetry={() => read(shot, forHoldings)}
                     onClose={onClose}
                 />
             </Sheet>
@@ -510,7 +597,15 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
         <Sheet
             title={editing ? "Edit entry" : "Log an entry"}
             note={
-                queue
+                trades
+                    ? [
+                          `From screenshot · ${trades.at + 1} of ${trades.drafts.length}`,
+                          ...(trades.at === 0 && trades.skipped > 0 ? [skippedText(trades.skipped)] : []),
+                          ...(trades.at === 0 && trades.unmatched > 0
+                              ? [`Left out ${trades.unmatched} ${trades.unmatched === 1 ? "sale" : "sales"} of holdings you don't have`]
+                              : []),
+                      ].join(" · ")
+                    : queue
                     ? [
                           `${queue.statement ? "From statement" : "From screenshot"} · ${queue.at + 1} of ${queue.drafts.length}`,
                           ...(queue.at === 0 && queue.skipped > 0 ? [skippedText(queue.skipped)] : []),
@@ -519,30 +614,43 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
                       ? "Manual · price per unit"
                       : "Manual"
             }
-            action={queue ? { label: "Skip", onPress: () => advance(queue, queue.saved) } : undefined}
+            action={
+                trades
+                    ? { label: "Skip", onPress: () => advanceTrades(trades, trades.saved) }
+                    : queue
+                      ? { label: "Skip", onPress: () => advance(queue, queue.saved) }
+                      : undefined
+            }
             onClose={close}
         >
-            <View style={styles.modeRow}>
-                <Segmented
-                    options={editing || queue || guest ? TRANSACTION_MODES : ALL_MODES}
-                    value={mode}
-                    onChange={changeMode}
-                />
-                {!editing && !queue && !guest && (
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="From screenshot or statement"
-                        hitSlop={8}
-                        onPress={() => void startImport()}
-                        style={styles.screenshot}
-                    >
-                        <ImagePlus size={18} color={colors.accent} />
-                    </Pressable>
-                )}
-            </View>
+            {!trades && (
+                <View style={styles.modeRow}>
+                    <Segmented
+                        options={editing || queue || guest ? TRANSACTION_MODES : ALL_MODES}
+                        value={mode}
+                        onChange={changeMode}
+                    />
+                    {!editing && !queue && !guest && (
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="From screenshot or statement"
+                            hitSlop={8}
+                            onPress={() => void startImport()}
+                            style={styles.screenshot}
+                        >
+                            <ImagePlus size={18} color={colors.accent} />
+                        </Pressable>
+                    )}
+                </View>
+            )}
 
             <View style={styles.amountRow}>
-                {!guest && (
+                {!guest && selling && (
+                    <View style={styles.currencySwitch}>
+                        <Text style={styles.currencyText}>{currencySymbol(currency)}</Text>
+                    </View>
+                )}
+                {!guest && !selling && (
                     <View style={styles.currencySwitch}>
                         <Text style={styles.currencyText}>{currencySymbol(currency)}</Text>
                         <Dropdown
@@ -592,7 +700,23 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
                 </View>
             )}
 
-            {isHolding ? (
+            {trade && !isCurrency(trade.currency) && (
+                <View style={styles.warning}>
+                    <TriangleAlert size={13} color={colors.danger} />
+                    <Text style={styles.warningText}>Shown in {trade.currency} on the screenshot — check the price</Text>
+                </View>
+            )}
+
+            {trade?.tried && !ticker.trim() && (
+                <View style={styles.warning}>
+                    <TriangleAlert size={13} color={colors.danger} />
+                    <Text style={styles.warningText}>
+                        No live price found for {trade.tried} — add the live price symbol, or keep the price you typed
+                    </Text>
+                </View>
+            )}
+
+            {selling ? null : isHolding ? (
                 <ChipRow>
                     {ASSET_TYPES.map((key) => (
                         <Chip
@@ -662,6 +786,7 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
                                 placeholder="VWRL"
                                 autoCapitalize="characters"
                                 autoCorrect={false}
+                                editable={!selling}
                                 value={symbol}
                                 onChangeText={setSymbol}
                             />
@@ -676,64 +801,75 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
                             />
                         </View>
                     </View>
-                    <Field label="Name" placeholder="Vanguard FTSE All-World" value={name} onChangeText={setName} />
-                    <Field
-                        label="Live price symbol"
-                        placeholder={assetType === "crypto" ? "bitcoin" : "GOOGL"}
-                        autoCapitalize={assetType === "crypto" ? "none" : "characters"}
-                        autoCorrect={false}
-                        value={ticker}
-                        onChangeText={(text) => {
-                            setOwnTicker(true);
-                            setLiveSymbol(text);
-                        }}
-                        hint={
-                            assetType === "crypto"
-                                ? "CoinGecko id · empty keeps the price you typed"
-                                : "NASDAQ and NYSE need no suffix · European listings do, e.g. VWRL.AS"
-                        }
-                    />
-                    <View style={styles.pair}>
-                        <View style={styles.half}>
-                            <AccountPicker label="Held at" accounts={brokerages} value={heldAt} onChange={setCustodianId} />
-                        </View>
-                        <View style={styles.half}>
-                            <AccountPicker
-                                label="Paid from"
-                                accounts={allAccounts}
-                                value={paidFrom ?? PAID_ELSEWHERE}
-                                onChange={setPayerId}
-                                extra={[{ value: PAID_ELSEWHERE, label: "Other" }]}
+                    {!selling && (
+                        <>
+                            <Field label="Name" placeholder="Vanguard FTSE All-World" value={name} onChangeText={setName} />
+                            <Field
+                                label="Live price symbol"
+                                placeholder={assetType === "crypto" ? "bitcoin" : "GOOGL"}
+                                autoCapitalize={assetType === "crypto" ? "none" : "characters"}
+                                autoCorrect={false}
+                                value={ticker}
+                                onChangeText={(text) => {
+                                    setOwnTicker(true);
+                                    setLiveSymbol(text);
+                                }}
+                                hint={
+                                    assetType === "crypto"
+                                        ? "CoinGecko id · empty keeps the price you typed"
+                                        : "NASDAQ and NYSE need no suffix · European listings do, e.g. VWRL.AS"
+                                }
                             />
-                        </View>
-                    </View>
-                    {paidFrom === null && (
-                        <Text style={styles.total}>Paid outside your accounts, nothing is deducted.</Text>
+                            <View style={styles.pair}>
+                                <View style={styles.half}>
+                                    <AccountPicker label="Held at" accounts={custodians} value={heldAt} onChange={setCustodianId} />
+                                </View>
+                                <View style={styles.half}>
+                                    <AccountPicker
+                                        label="Paid from"
+                                        accounts={allAccounts}
+                                        value={paidFrom ?? PAID_ELSEWHERE}
+                                        onChange={setPayerId}
+                                        extra={[{ value: PAID_ELSEWHERE, label: "Other" }]}
+                                    />
+                                </View>
+                            </View>
+                            {paidFrom === null && (
+                                <Text style={styles.total}>Paid outside your accounts, nothing is deducted.</Text>
+                            )}
+                        </>
                     )}
-                    <DateField label="Bought on" day={day} onChange={setDay} max={today()} />
+                    <DateField label={selling ? "Sold on" : "Bought on"} day={day} onChange={setDay} max={today()} />
                     {value && units ? (
                         <Text style={styles.total}>
-                            Position value {currencyFormat(currency).format(value * units)}
+                            {selling ? "Sale value" : "Position value"} {currencyFormat(currency).format(value * units)}
                         </Text>
                     ) : null}
-                    <RepeatsField on={repeating} onToggle={() => setRepeating(!repeating)} cadence={cadence} onCadence={setCadence}>
-                        {repeats && (
-                            <>
-                                <Segmented
-                                    options={[
-                                        { value: "amount", label: "Same amount" },
-                                        { value: "units", label: "Same units" },
-                                    ]}
-                                    value={basis}
-                                    onChange={setBasis}
-                                />
-                                <Text style={styles.total}>
-                                    Buys {basis === "units" ? `${units ?? 0} units` : "this amount"} again from{" "}
-                                    {following(day, repeats)} at that day's price. Manage it in Settings.
-                                </Text>
-                            </>
-                        )}
-                    </RepeatsField>
+                    {selling && (
+                        <Text style={styles.total}>
+                            The money goes to {accountOf(heldAt)?.name ?? "the account it's held at"}.
+                        </Text>
+                    )}
+                    {!trades && (
+                        <RepeatsField on={repeating} onToggle={() => setRepeating(!repeating)} cadence={cadence} onCadence={setCadence}>
+                            {repeats && (
+                                <>
+                                    <Segmented
+                                        options={[
+                                            { value: "amount", label: "Same amount" },
+                                            { value: "units", label: "Same units" },
+                                        ]}
+                                        value={basis}
+                                        onChange={setBasis}
+                                    />
+                                    <Text style={styles.total}>
+                                        Buys {basis === "units" ? `${units ?? 0} units` : "this amount"} again from{" "}
+                                        {following(day, repeats)} at that day&apos;s price. Manage it in Settings.
+                                    </Text>
+                                </>
+                            )}
+                        </RepeatsField>
+                    )}
                 </>
             ) : (
                 <>
@@ -777,7 +913,7 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
                                     Logged automatically from {following(day, repeats)}. Manage it in Settings.
                                 </Text>
                             )}
-                        </RepeatsField>
+                            </RepeatsField>
                     )}
                 </>
             )}
@@ -788,7 +924,9 @@ export function EntrySheet({ entry, kind, onClose }: Props) {
                     label={
                         needsConnection
                             ? "Holdings need a connection"
-                            : isHolding
+                            : selling
+                              ? "Record sale"
+                              : isHolding
                               ? "Add holding"
                               : value
                                 ? "Save entry"

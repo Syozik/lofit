@@ -66,6 +66,8 @@ export type {
     AccountDetail,
     AssetType,
     Budget,
+    HoldingDraft,
+    HoldingImport,
     ImportDraft,
     ScreenshotImport,
     Provenance,

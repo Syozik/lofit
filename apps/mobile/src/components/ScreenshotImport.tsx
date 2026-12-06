@@ -1,5 +1,5 @@
 import { isUnreachable } from "@lofit/api";
-import type { Screenshot, useImportScreenshot } from "@lofit/api";
+import type { Screenshot } from "@lofit/api";
 import * as DocumentPicker from "expo-document-picker";
 import { TriangleAlert } from "lucide-react-native";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
@@ -48,7 +48,12 @@ async function readBase64(uri: string): Promise<string> {
     return url.slice(url.indexOf(",") + 1);
 }
 
-type Reading = ReturnType<typeof useImportScreenshot>;
+type Reading = {
+    isPending: boolean;
+    isError: boolean;
+    error: Error | null;
+    data: { drafts: readonly unknown[]; skipped: number } | undefined;
+};
 
 type Props = {
     reading: Reading;
@@ -75,7 +80,7 @@ export function ScreenshotImportView({ reading, statement, onBack, onRetry, onCl
         );
     }
 
-    if (reading.isError) {
+    if (reading.isError && reading.error) {
         return (
             <>
                 <View style={styles.status}>

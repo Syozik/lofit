@@ -6,7 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { env } from "../env";
 
-const MODEL = "claude-sonnet-5-5";
+export const MODEL = "claude-sonnet-5-5";
 
 const SYSTEM = `You read screenshots and bank statements for a personal finance app and turn them into ledger entries.
 
@@ -48,7 +48,7 @@ type Named = { id: string; name: string };
 
 type OwnAccount = Named & { subtitle: string };
 
-type MediaType = "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "application/pdf";
+export type MediaType = "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "application/pdf";
 
 type Context = {
     image: string;
@@ -61,7 +61,7 @@ type Context = {
 
 let client: Anthropic | undefined;
 
-function anthropic(): Anthropic {
+export function anthropic(): Anthropic {
     if (!env.anthropicApiKey) {
         throw new HTTPException(501, { message: "Importing is not configured" });
     }
@@ -74,7 +74,7 @@ function byName(items: readonly Named[]) {
     return (name: string | null) => (name ? ids.get(name.toLowerCase()) : undefined);
 }
 
-function source(data: string, mediaType: MediaType): Anthropic.Beta.BetaContentBlockParam {
+export function source(data: string, mediaType: MediaType): Anthropic.Beta.BetaContentBlockParam {
     return mediaType === "application/pdf"
         ? { type: "document", source: { type: "base64", media_type: mediaType, data } }
         : { type: "image", source: { type: "base64", media_type: mediaType, data } };
@@ -84,7 +84,7 @@ function describe(account: OwnAccount): string {
     return account.subtitle ? `${account.name} (${account.subtitle})` : account.name;
 }
 
-function isDay(value: string | null): value is string {
+export function isDay(value: string | null): value is string {
     return value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 }
 
