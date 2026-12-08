@@ -53,14 +53,26 @@
             {
               "name": "Spend",
               "label": "lofit quick add",
-              "description": "This month's spending, with buttons to log an expense or income",
-              "minWidth": "180dp",
+              "description": "This month's spending and budget, the last six months, and buttons to log an expense or income",
+              "minWidth": "250dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 21600000,
+              "previewImage": "./assets/widget-preview.png"
+            },
+            {
+              "name": "Trend",
+              "label": "lofit investments",
+              "description": "The value of your investments and how it has moved; tap the chart to change the range",
+              "minWidth": "110dp",
               "minHeight": "110dp",
               "targetCellWidth": 4,
               "targetCellHeight": 2,
               "resizeMode": "horizontal|vertical",
-              "updatePeriodMillis": 21600000,
-              "previewImage": "./assets/widget-preview.png"
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/trend-preview.png"
             }
           ]
         }

@@ -53,19 +53,13 @@ function ExportData() {
     }
 
     return (
-        <div className="field">
-            <span>Export</span>
-            <button
-                className="btn btn-secondary"
-                disabled={!transactions || !accounts || !tags || count === 0}
-                onClick={download}
-            >
-                Download transactions (CSV)
-            </button>
-            <span className="gate-hint">
-                {count === 0 ? "Nothing to export yet." : `${count} ${count === 1 ? "entry" : "entries"}, newest first.`}
-            </span>
-        </div>
+        <button
+            className="btn btn-secondary"
+            disabled={!transactions || !accounts || !tags || count === 0}
+            onClick={download}
+        >
+            Export
+        </button>
     );
 }
 

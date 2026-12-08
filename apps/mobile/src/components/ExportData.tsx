@@ -3,14 +3,10 @@ import { exportFileName, transactionsCsv } from "@lofit/view";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import type { Colors } from "../theme";
-import { fonts, space, useStyles } from "../theme";
 import { Button } from "./Button";
 import { useToast } from "./Toast";
 
 export function ExportData() {
-    const styles = useStyles(makeStyles);
     const show = useToast();
     const transactions = useTransactions().data;
     const accounts = useAccounts().data;
@@ -41,27 +37,11 @@ export function ExportData() {
     }
 
     return (
-        <View style={styles.row}>
-            <View style={styles.text}>
-                <Text style={styles.name}>Export</Text>
-                <Text style={styles.hint}>
-                    {count === 0 ? "Nothing to export yet." : `${count} ${count === 1 ? "entry" : "entries"} as a CSV file.`}
-                </Text>
-            </View>
-            <Button
-                variant="secondary"
-                label={busy ? "Exporting…" : "Export"}
-                disabled={busy || !ready || count === 0}
-                onPress={() => void share()}
-            />
-        </View>
+        <Button
+            variant="secondary"
+            label={busy ? "Exporting…" : "Export"}
+            disabled={busy || !ready || count === 0}
+            onPress={() => void share()}
+        />
     );
 }
-
-const makeStyles = (colors: Colors) =>
-    StyleSheet.create({
-        row: { flexDirection: "row", alignItems: "center", gap: space[6] },
-        text: { flex: 1, gap: 2 },
-        name: { fontFamily: fonts.regular, fontSize: 14, color: colors.text },
-        hint: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
-    });

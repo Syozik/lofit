@@ -21,9 +21,14 @@ function apply(next: Mode): void {
     listeners.forEach((listener) => listener());
 }
 
-void AsyncStorage.getItem(KEY)
+const restored = AsyncStorage.getItem(KEY)
     .catch(() => null)
     .then((value) => apply(value === "guest" ? "guest" : "account"));
+
+export async function restoredMode(): Promise<Mode | null> {
+    await restored;
+    return mode;
+}
 
 export async function setMode(next: Mode): Promise<void> {
     if (next === "guest") await AsyncStorage.setItem(KEY, next);
