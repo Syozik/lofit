@@ -50,7 +50,7 @@ export {
     tradeNote,
     tradeUnits,
 } from "./accounts";
-export { currencyFormat, numberFormat, wholeNumber } from "./intl";
+export { currencyFormat, numberFormat, wholeAmount } from "./intl";
 export type { UpcomingSpend } from "./upcoming";
 export { upcomingSpend } from "./upcoming";
 export { tagsFromHistory, tagUsage, topTags } from "./tags";

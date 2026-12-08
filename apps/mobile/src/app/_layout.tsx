@@ -1,4 +1,5 @@
 import "../mode";
+import "../privacy";
 
 import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
 import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";

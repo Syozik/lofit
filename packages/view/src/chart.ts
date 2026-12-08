@@ -1,4 +1,5 @@
-import { numberFormat } from "./intl";
+import { amountsHidden } from "@lofit/domain";
+import { currencyFormat, numberFormat } from "./intl";
 
 const PAD = 0.08;
 const DAY_MS = 86_400_000;
@@ -92,6 +93,7 @@ function manualCompact(currency: string): (units: number) => string {
 }
 
 export function tickFormat(currency: string, step: number): (value: number) => string {
+    if (amountsHidden()) return currencyFormat(currency).format;
     const units = step / 100;
     if (units >= 1000) {
         const compact = compactFormat(currency);

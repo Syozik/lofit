@@ -2,7 +2,7 @@ import { useTrades } from "@lofit/api";
 import { allocation, formatMoney, gainsBySymbol, portfolioGain, withSymbol } from "@lofit/domain";
 import type { Cents, Delta, Holding, HoldingGain } from "@lofit/domain";
 import { useState } from "react";
-import { dayFormat, rankColor, tradeGainLabel, tradeNote, tradeUnits } from "@lofit/view";
+import { dayFormat, rankColor, tradeGainLabel, tradeNote, tradeUnits, wholeAmount } from "@lofit/view";
 import { cssColor } from "../helpers/palette";
 import { useDesktop } from "../useDesktop";
 
@@ -13,7 +13,7 @@ const MODES: readonly Mode[] = ["allocation", "gains", "buys"];
 const MODE_LABELS: Record<Mode, string> = { allocation: "Allocation", gains: "Gains", buys: "Buys" };
 
 function signedEuros(amount: Cents): string {
-    return `${amount < 0 ? "−" : "+"}${withSymbol(Math.round(Math.abs(amount) / 100).toLocaleString("en-US"))}`;
+    return `${amount < 0 ? "−" : "+"}${withSymbol(wholeAmount(amount))}`;
 }
 
 function signedPercent(pct: number): string {

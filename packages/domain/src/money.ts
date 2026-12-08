@@ -32,8 +32,20 @@ const amountFormat = new Intl.NumberFormat("en-US", {
     maximumFractionDigits: 2,
 });
 
+export const HIDDEN_AMOUNT = "•••";
+
+let hidden = false;
+
+export function setAmountsHidden(next: boolean): void {
+    hidden = next;
+}
+
+export function amountsHidden(): boolean {
+    return hidden;
+}
+
 export function formatAmount(value: Cents): string {
-    return amountFormat.format(Math.abs(value) / 100);
+    return hidden ? HIDDEN_AMOUNT : amountFormat.format(Math.abs(value) / 100);
 }
 
 export const EURO = "EUR";

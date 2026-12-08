@@ -1,4 +1,4 @@
-import { currencyFormat, wholeNumber } from "./intl";
+import { currencyFormat, wholeAmount } from "./intl";
 import { amountFor } from "./transaction";
 import { byRecency, displayCurrency, holdingGain, periodOf, withSymbol } from "@lofit/domain";
 import type { Account, AccountChange, AssetType, Currency, Holding, Trade, Transaction } from "@lofit/domain";
@@ -36,7 +36,7 @@ export function formatSync(instant: string): string {
 }
 
 export function accountChangeLabel(change: AccountChange, currency?: Currency): string {
-    const rounded = wholeNumber(Math.round(Math.abs(change.amount) / 100));
+    const rounded = wholeAmount(change.amount);
     return `${change.amount < 0 ? "−" : "+"}${withSymbol(rounded, currency)} ${change.period}`;
 }
 
@@ -65,7 +65,7 @@ export function formatUnits(holding: Holding): string {
 }
 
 export function signedWholeMoney(amount: number): string {
-    return `${amount < 0 ? "−" : "+"}${withSymbol(wholeNumber(Math.round(Math.abs(amount) / 100)))}`;
+    return `${amount < 0 ? "−" : "+"}${withSymbol(wholeAmount(amount))}`;
 }
 
 export function tradeUnits(trade: Pick<Trade, "quantity" | "price" | "currency">, type: AssetType): string {

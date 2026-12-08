@@ -24,7 +24,7 @@ async function publishTrend(snapshot: TrendSnapshot | null): Promise<void> {
     await requestWidgetUpdate({ widgetName: TREND_WIDGET, renderWidget: (info) => trendWidget(snapshot, range, info) });
 }
 
-export function useWidgetSync(currency: Currency): void {
+export function useWidgetSync(currency: Currency, hidden: boolean): void {
     const transactions = useTransactions().data;
     const budgets = useBudgets().data;
     const tags = useTags().data;
@@ -68,7 +68,7 @@ export function useWidgetSync(currency: Currency): void {
     useEffect(() => {
         if (trend === undefined) return;
         void publishTrend(JSON.parse(trend) as TrendSnapshot).catch(() => undefined);
-    }, [trend]);
+    }, [trend, hidden]);
 
     useEffect(
         () => () => {

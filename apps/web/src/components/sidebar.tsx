@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
-import { LogOut, Plus, Settings } from "lucide-react";
+import { Eye, EyeOff, LogOut, Plus, Settings } from "lucide-react";
 import type { TabName } from "../navigation";
+import { toggleAmountsHidden, useAmountsHidden } from "../privacy";
 import { Indicator } from "./indicator";
 
 type Item = {
@@ -18,6 +19,9 @@ type Props = {
 };
 
 export function Sidebar({ items, current, onSelect, onAdd, onSettings, onSignOut }: Props) {
+    const hidden = useAmountsHidden();
+    const HideIcon = hidden ? EyeOff : Eye;
+
     return (
         <aside className="sidebar">
             <div className="sidebar-brand">
@@ -48,6 +52,11 @@ export function Sidebar({ items, current, onSelect, onAdd, onSettings, onSignOut
             </nav>
 
             <div className="sidebar-foot">
+                <button className="sidebar-link sidebar-out" aria-pressed={hidden} onClick={toggleAmountsHidden}>
+                    <HideIcon size={16} strokeWidth={1.5} aria-hidden />
+                    {hidden ? "Show amounts" : "Hide amounts"}
+                </button>
+
                 <button className="sidebar-link sidebar-out" onClick={onSettings}>
                     <Settings size={16} strokeWidth={1.5} aria-hidden />
                     Settings

@@ -46,7 +46,7 @@ import type {
     Transaction,
     TransactionKind,
 } from "@lofit/domain";
-import { entryName, parsePositive, tagsFromHistory, tagUsage, topTags } from "@lofit/view";
+import { currencyFormat, entryName, parsePositive, tagsFromHistory, tagUsage, topTags } from "@lofit/view";
 import { ImagePlus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "../toast";
@@ -63,7 +63,7 @@ const MODE_LABELS: Record<EntryMode, string> = { ...KIND_LABELS, holding: "Holdi
 
 
 function money(currency: string, amount: number): string {
-    return new Intl.NumberFormat("en-IE", { style: "currency", currency }).format(amount);
+    return currencyFormat(currency).format(amount);
 }
 
 function today(): string {

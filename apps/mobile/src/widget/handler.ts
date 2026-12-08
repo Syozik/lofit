@@ -1,6 +1,7 @@
 import { fetchPortfolioHistory, fetchSettings } from "@lofit/api";
 import type { WidgetTaskHandlerProps } from "react-native-android-widget";
 import { restoredMode } from "../mode";
+import { restoredPrivacy } from "../privacy";
 import { readRange, readSnapshot, readTrend, trendPoints, writeRange, writeTrend } from "./snapshot";
 import type { TrendSnapshot } from "./snapshot";
 import { spendWidget } from "./SpendWidget";
@@ -22,6 +23,7 @@ async function refreshed(stored: TrendSnapshot | null): Promise<TrendSnapshot | 
 }
 
 async function trendTask(props: WidgetTaskHandlerProps): Promise<void> {
+    await restoredPrivacy();
     let snapshot = await readTrend();
     let range = await readRange(DEFAULT_RANGE);
     if (props.widgetAction === "WIDGET_CLICK") {

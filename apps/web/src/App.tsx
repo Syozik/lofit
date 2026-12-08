@@ -3,7 +3,7 @@ import { isCurrency } from "@lofit/domain";
 import type { Currency } from "@lofit/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { ChartPie, LogOut, Plus, Receipt, Settings, WalletCards } from "lucide-react";
+import { ChartPie, Eye, EyeOff, LogOut, Plus, Receipt, Settings, WalletCards } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import "./App.css";
 import { EntrySheet } from "./components/entrySheet";
@@ -19,6 +19,7 @@ import { NavigationContext } from "./navigation";
 import type { TabName } from "./navigation";
 import { ToastContext } from "./toast";
 import type { ToastAction } from "./toast";
+import { toggleAmountsHidden, useAmountsHidden } from "./privacy";
 import { isSheetOpen } from "./sheets";
 import { useDesktop } from "./useDesktop";
 
@@ -45,6 +46,8 @@ function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
     const [toast, setToast] = useState<{ message: string; action?: ToastAction } | null>(null);
     const ActiveTab = TABS[currentTab].Component;
     const desktop = useDesktop();
+    const hidden = useAmountsHidden();
+    const HideIcon = hidden ? EyeOff : Eye;
 
     useEffect(() => {
         if (!desktop) return;
@@ -97,6 +100,14 @@ function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
                             <button
                                 className="btn btn-ghost btn-icon"
                                 style={{ marginLeft: "auto" }}
+                                aria-label={hidden ? "Show amounts" : "Hide amounts"}
+                                aria-pressed={hidden}
+                                onClick={toggleAmountsHidden}
+                            >
+                                <HideIcon size={16} strokeWidth={1.5} aria-hidden />
+                            </button>
+                            <button
+                                className="btn btn-ghost btn-icon"
                                 aria-label="Settings"
                                 onClick={() => setSettingsOpen(true)}
                             >
@@ -111,7 +122,7 @@ function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
                             </button>
                         </div>
                     )}
-                    <ActiveTab key={currency} />
+                    <ActiveTab key={`${currency}-${hidden}`} />
                     {!desktop && (
                         <div className="tabs">
                             {Object.entries(TABS).map(([name, tab]) => (

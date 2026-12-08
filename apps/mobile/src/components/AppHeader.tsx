@@ -1,10 +1,11 @@
 import { signOut } from "@lofit/api";
 import { useMutationState, useQueryClient } from "@tanstack/react-query";
-import { LogOut, Settings } from "lucide-react-native";
+import { Eye, EyeOff, LogOut, Settings } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useOnline } from "../connectivity";
 import { useGuest } from "../mode";
+import { toggleAmountsHidden, useAmountsHidden } from "../privacy";
 import { forgetCache } from "../queryClient";
 import { forgetSignIn } from "../signedIn";
 import type { Colors } from "../theme";
@@ -22,14 +23,24 @@ function SettingsButton() {
     const { colors } = useTheme();
     const styles = useStyles(makeStyles);
     const [open, setOpen] = useState(false);
+    const hidden = useAmountsHidden();
+    const HideIcon = hidden ? EyeOff : Eye;
 
     return (
         <>
             <Pressable
+                accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
+                hitSlop={10}
+                onPress={() => void toggleAmountsHidden()}
+                style={styles.action}
+            >
+                <HideIcon size={16} strokeWidth={1.5} color={colors.quiet} />
+            </Pressable>
+            <Pressable
                 accessibilityLabel="Settings"
                 hitSlop={10}
                 onPress={() => setOpen(true)}
-                style={styles.action}
+                style={styles.signOut}
             >
                 <Settings size={16} strokeWidth={1.5} color={colors.quiet} />
             </Pressable>

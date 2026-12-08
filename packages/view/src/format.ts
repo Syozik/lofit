@@ -1,9 +1,9 @@
 import { formatAmount, withSymbol } from "@lofit/domain";
 import type { Cents } from "@lofit/domain";
-import { wholeNumber } from "./intl";
+import { wholeAmount } from "./intl";
 
 export function shortMoney(value: Cents): string {
-    return withSymbol(wholeNumber(Math.round(Math.abs(value) / 100)));
+    return withSymbol(wholeAmount(value));
 }
 
 export function signedAmount(value: Cents): string {

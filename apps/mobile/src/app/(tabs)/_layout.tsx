@@ -11,6 +11,7 @@ import { EntrySheet } from "../../components/EntrySheet";
 import { EntryContext } from "../../context/entry";
 import type { NewKind, OpenEntry } from "../../context/entry";
 import { useGuest } from "../../mode";
+import { useAmountsHidden } from "../../privacy";
 import { BlurTargetsProvider, TAB_BAR_HEIGHT, TabBarBackground } from "../../tabBar";
 import type { Colors } from "../../theme";
 import { fonts, useStyles, useTheme } from "../../theme";
@@ -37,13 +38,14 @@ export default function TabsLayout() {
     const [entry, setEntry] = useState<Entry>(null);
     const currency = useDisplayCurrency(useSignedUpCurrency());
     const openEntry = useCallback<OpenEntry>((transaction, kind) => setEntry({ entry: transaction, kind }), []);
-    useWidgetSync(currency);
+    const hidden = useAmountsHidden();
+    useWidgetSync(currency, hidden);
 
     return (
         <EntryContext.Provider value={openEntry}>
             <BlurTargetsProvider>
                 <Tabs
-                    key={currency}
+                    key={`${currency}-${hidden}`}
                     screenOptions={{
                         headerShown: false,
                         animation: "shift",
