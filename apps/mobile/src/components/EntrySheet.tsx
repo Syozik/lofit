@@ -46,7 +46,7 @@ import type {
 } from "@lofit/domain";
 import { currencyFormat, dayFormat, entryName, parsePositive, tagsFromHistory, tagUsage, topTags } from "@lofit/view";
 import { Check, ImagePlus, TriangleAlert } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Colors } from "../theme";
@@ -62,6 +62,7 @@ import { pickFile, ScreenshotImportView, skippedText } from "./ScreenshotImport"
 import { Sheet, SheetActions } from "./Sheet";
 import { useOnline } from "../connectivity";
 import { today, toInstant } from "../days";
+import { TripSheet } from "./TripSheet";
 import { useGuest } from "../mode";
 import { useToast } from "./Toast";
 
@@ -200,11 +201,17 @@ type Props = {
     onClose: () => void;
 };
 
-export function EntrySheet({ entry, kind, onClose }: Props) {
+export function EntrySheet(props: Props) {
+    const tripId = props.entry?.tripId;
+    return tripId ? <TripSheet tripId={tripId} onClose={props.onClose} /> : <EntryForm {...props} />;
+}
+
+function EntryForm({ entry, kind, onClose }: Props) {
     const { colors } = useTheme();
     const styles = useStyles(makeStyles);
     const fieldStyles = useStyles(makeFieldStyles);
-    const { data: accounts } = useAccounts();
+    const { data: everyAccount } = useAccounts();
+    const accounts = useMemo(() => everyAccount?.filter((account) => !account.tripId), [everyAccount]);
     const { data: history } = useTransactions();
     const { data: groups } = useGroups();
     const { data: tags } = useTags();

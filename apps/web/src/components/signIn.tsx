@@ -124,6 +124,10 @@ export function SignIn() {
                 >
                     {joining ? "I already have an account" : "Create an account"}
                 </button>
+
+                <a className="gate-about" href="/about">
+                    What is lofit?
+                </a>
             </form>
         </main>
     );

@@ -2,6 +2,7 @@ import { balanceChanges, negateCents, toBase } from "@lofit/domain";
 import type { Cents } from "@lofit/domain";
 import type { newTransactionSchema } from "@lofit/domain/schemas";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import { db } from "./db/client";
@@ -26,7 +27,7 @@ export async function currenciesOf(userId: string): Promise<Map<string, string>>
     return new Map(rows.map((row) => [row.id, row.currency]));
 }
 
-async function converted(amount: Cents, from: string, to: string, day: string): Promise<Cents> {
+export async function converted(amount: Cents, from: string, to: string, day: string): Promise<Cents> {
     const rate = await perBaseOn(from, to, day);
     if (!rate) throw new HTTPException(422, { message: `No exchange rate from ${from} to ${to}` });
     return toBase(amount, rate);
@@ -76,7 +77,25 @@ export async function checkTags(tx: Tx, userId: string, entry: Pick<Entry, "tagI
     }
 }
 
-export async function record(tx: Tx, userId: string, entry: Booked) {
+export type TripLink = { tripId: string; tripExpenseId?: string; tripPaymentId?: string };
+
+export async function unrecord(tx: Tx, userId: string, where: SQL | undefined) {
+    const gone = await tx
+        .delete(transactions)
+        .where(and(eq(transactions.userId, userId), where))
+        .returning();
+
+    for (const change of gone.flatMap(moves)) {
+        await tx
+            .update(accounts)
+            .set({ balance: sql`${accounts.balance} + ${negateCents(change.delta)}` })
+            .where(and(eq(accounts.id, change.accountId), eq(accounts.userId, userId)));
+    }
+
+    return gone;
+}
+
+export async function record(tx: Tx, userId: string, entry: Booked, link?: TripLink) {
     await checkTags(tx, userId, entry);
 
     const [inserted] = await tx
@@ -93,6 +112,7 @@ export async function record(tx: Tx, userId: string, entry: Booked) {
             originalAmount: entry.original?.amount ?? null,
             originalCurrency: entry.original?.currency ?? null,
             occurredAt: new Date(entry.occurredAt),
+            ...link,
         })
         .returning();
     if (!inserted) throw new Error("Inserting a transaction returned no row.");

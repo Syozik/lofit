@@ -105,6 +105,7 @@ export function TransactionRow({
             <span className="recent-text">
                 <span className="recent-name" title={transaction.name}>
                     {transaction.name}
+                    {transaction.tripId && <span className="row-trip">Shared</span>}
                 </span>
                 {onTag ? (
                     <TaggedMeta

@@ -242,6 +242,9 @@ export const transactions = pgTable(
         originalCurrency: text("original_currency"),
         occurredAt: instant("occurred_at").notNull(),
         createdAt: instant("created_at").notNull().defaultNow(),
+        tripId: uuid("trip_id").references(() => trips.id, { onDelete: "cascade" }),
+        tripExpenseId: uuid("trip_expense_id").references(() => tripExpenses.id, { onDelete: "cascade" }),
+        tripPaymentId: uuid("trip_payment_id").references(() => tripPayments.id, { onDelete: "cascade" }),
     },
     (t) => [
         foreignKey({
@@ -420,4 +423,104 @@ export const priceCloses = pgTable(
         close: money("close").notNull(),
     },
     (t) => [primaryKey({ columns: [t.key, t.day] })],
+);
+
+export const trips = pgTable(
+    "trips",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        userId: owner(),
+        name: text("name").notNull(),
+        currency: text("currency").notNull(),
+        accountId: uuid("account_id").notNull(),
+        shareToken: text("share_token").unique(),
+        editToken: text("edit_token").unique(),
+        settledAt: instant("settled_at"),
+        createdAt: instant("created_at").notNull().defaultNow(),
+    },
+    (t) => [
+        foreignKey({
+            name: "trips_account_fk",
+            columns: [t.accountId, t.userId],
+            foreignColumns: [accounts.id, accounts.userId],
+        }),
+        index("trips_user_idx").on(t.userId),
+    ],
+);
+
+const trip = () =>
+    uuid("trip_id")
+        .notNull()
+        .references(() => trips.id, { onDelete: "cascade" });
+
+export const tripMembers = pgTable(
+    "trip_members",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        tripId: trip(),
+        userId: owner(),
+        name: text("name").notNull(),
+        self: boolean("self").notNull().default(false),
+        position: integer("position").notNull(),
+    },
+    (t) => [index("trip_members_trip_idx").on(t.tripId)],
+);
+
+export const tripExpenses = pgTable(
+    "trip_expenses",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        tripId: trip(),
+        userId: owner(),
+        name: text("name").notNull(),
+        amount: money("amount").notNull(),
+        originalAmount: money("original_amount"),
+        originalCurrency: text("original_currency"),
+        paidBy: uuid("paid_by")
+            .notNull()
+            .references(() => tripMembers.id),
+        accountId: uuid("account_id"),
+        shares: jsonb("shares").$type<string[]>().notNull(),
+        addedBy: uuid("added_by").references(() => tripMembers.id),
+        tagIds: jsonb("tag_ids").$type<string[]>().notNull().default([]),
+        occurredAt: instant("occurred_at").notNull(),
+        createdAt: instant("created_at").notNull().defaultNow(),
+    },
+    (t) => [
+        foreignKey({
+            name: "trip_expenses_account_fk",
+            columns: [t.accountId, t.userId],
+            foreignColumns: [accounts.id, accounts.userId],
+        }),
+        index("trip_expenses_trip_idx").on(t.tripId),
+        check("trip_expenses_amount_positive", sql`${t.amount} > 0`),
+    ],
+);
+
+export const tripPayments = pgTable(
+    "trip_payments",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        tripId: trip(),
+        userId: owner(),
+        fromMember: uuid("from_member")
+            .notNull()
+            .references(() => tripMembers.id),
+        toMember: uuid("to_member")
+            .notNull()
+            .references(() => tripMembers.id),
+        amount: money("amount").notNull(),
+        accountId: uuid("account_id"),
+        occurredAt: instant("occurred_at").notNull(),
+        createdAt: instant("created_at").notNull().defaultNow(),
+    },
+    (t) => [
+        foreignKey({
+            name: "trip_payments_account_fk",
+            columns: [t.accountId, t.userId],
+            foreignColumns: [accounts.id, accounts.userId],
+        }),
+        index("trip_payments_trip_idx").on(t.tripId),
+        check("trip_payments_amount_positive", sql`${t.amount} > 0`),
+    ],
 );

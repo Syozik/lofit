@@ -8,6 +8,10 @@ export function useRemoveTransaction() {
     const show = useToast();
 
     return (transaction: Transaction) => {
+        if (transaction.tripId) {
+            show("Remove this from its shared expense");
+            return;
+        }
         remove.mutate(transaction.id);
         show(`Removed ${transaction.name}`, { label: "Undo", run: () => restore.mutate(transaction) });
     };

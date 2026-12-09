@@ -13,9 +13,10 @@ export interface Transaction {
     toAmount?: Cents;
     occurredAt: string;
     original?: { amount: Cents; currency: Currency };
+    tripId?: string;
 }
 
-export type NewTransaction = Omit<Transaction, "id" | "original"> & { id?: string; currency?: Currency };
+export type NewTransaction = Omit<Transaction, "id" | "original" | "tripId"> & { id?: string; currency?: Currency };
 
 export function primaryTagId(transaction: Pick<Transaction, "tagIds">): string | undefined {
     return transaction.tagIds[0];

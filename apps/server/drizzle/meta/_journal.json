@@ -169,6 +169,20 @@
       "when": 1794403306253,
       "tag": "0023_holding_trades",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796844800049,
+      "tag": "0024_trips",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796846395555,
+      "tag": "0025_trip_edit_link",
+      "breakpoints": true
     }
   ]
 }

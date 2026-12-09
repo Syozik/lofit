@@ -2,7 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { negateCents } from "@lofit/domain";
 import { newTransactionSchema } from "@lofit/domain/schemas";
 import { z } from "zod";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { AuthEnv } from "../auth/session";
@@ -95,6 +95,7 @@ export const transactionsRoute = new Hono<AuthEnv>()
                     .for("update");
 
                 if (!current) throw new HTTPException(404, { message: "No such transaction" });
+                if (current.tripId) throw new HTTPException(409, { message: "Change this in its shared expense" });
 
                 const owned = await tx
                     .select({ id: accounts.id })
@@ -171,7 +172,7 @@ export const transactionsRoute = new Hono<AuthEnv>()
             await db.transaction(async (tx) => {
                 const [gone] = await tx
                     .delete(transactions)
-                    .where(and(eq(transactions.id, id), eq(transactions.userId, userId)))
+                    .where(and(eq(transactions.id, id), eq(transactions.userId, userId), isNull(transactions.tripId)))
                     .returning();
 
                 if (!gone) throw new HTTPException(404, { message: "No such transaction" });

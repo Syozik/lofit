@@ -228,3 +228,64 @@ export const recurringBuyPatchSchema = z.object({
     quantity: z.number().positive().max(1e12).optional(),
     paused: z.boolean().optional(),
 });
+
+const MAX_TRIP_PEOPLE = 30;
+
+const personNameSchema = z.string().trim().min(1).max(40);
+
+const positiveCentsSchema = centsSchema.refine((value) => value > 0, "Enter a positive amount");
+
+export const newTripSchema = z.object({
+    name: z.string().trim().min(1).max(100),
+    currency: z.enum(CURRENCIES).optional(),
+    selfName: personNameSchema,
+    members: z.array(personNameSchema).min(1).max(MAX_TRIP_PEOPLE - 1),
+});
+
+export const tripPatchSchema = z.object({
+    name: z.string().trim().min(1).max(100).optional(),
+    settled: z.boolean().optional(),
+    shared: z.boolean().optional(),
+    editable: z.boolean().optional(),
+});
+
+export const tripMemberSchema = z.object({ name: personNameSchema });
+
+export const tripExpenseSchema = z.object({
+    name: z.string().trim().min(1).max(200),
+    amount: positiveCentsSchema,
+    currency: z.enum(CURRENCIES).optional(),
+    paidBy: z.uuid(),
+    accountId: z.uuid().optional(),
+    shares: z
+        .array(z.uuid())
+        .min(1)
+        .max(MAX_TRIP_PEOPLE)
+        .refine((ids) => new Set(ids).size === ids.length, "The same person twice"),
+    tagIds: z.array(z.uuid()).max(MAX_TAGS).default([]),
+    occurredAt: instantSchema,
+});
+
+export const tripPaymentSchema = z
+    .object({
+        from: z.uuid(),
+        to: z.uuid(),
+        amount: positiveCentsSchema,
+        accountId: z.uuid().optional(),
+        occurredAt: instantSchema,
+    })
+    .refine((payment) => payment.from !== payment.to, "A payment needs two different people");
+
+export const sharedExpenseSchema = z.object({
+    name: z.string().trim().min(1).max(200),
+    amount: positiveCentsSchema,
+    currency: z.enum(CURRENCIES).optional(),
+    paidBy: z.uuid(),
+    shares: z
+        .array(z.uuid())
+        .min(1)
+        .max(MAX_TRIP_PEOPLE)
+        .refine((ids) => new Set(ids).size === ids.length, "The same person twice"),
+    occurredAt: instantSchema,
+    by: z.uuid(),
+});

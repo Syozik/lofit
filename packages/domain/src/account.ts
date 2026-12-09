@@ -15,6 +15,7 @@ export interface Account {
     statedAt?: string;
     change?: AccountChange;
     details?: readonly AccountDetail[];
+    tripId?: string;
 }
 
 export interface NewAccount {

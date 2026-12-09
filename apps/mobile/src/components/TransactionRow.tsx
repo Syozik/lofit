@@ -47,6 +47,7 @@ export function TransactionRow({
             <View style={styles.text}>
                 <Text style={styles.name} numberOfLines={1}>
                     {transaction.name}
+                    {transaction.tripId && <Text style={styles.shared}>{"  "}Shared</Text>}
                 </Text>
                 <Text style={styles.meta} numberOfLines={1}>
                     {parts && onTag ? (
@@ -124,6 +125,7 @@ const makeStyles = (colors: Colors) =>
         text: { flex: 1, minWidth: 0, gap: 2 },
         name: { fontFamily: fonts.regular, fontSize: 14, color: colors.text },
         meta: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
+        shared: { fontFamily: fonts.regular, fontSize: 10, color: colors.accentStrong },
         amount: {
             fontFamily: fonts.regular,
             fontSize: 14,

@@ -19,6 +19,7 @@ import { settingsRoute } from "./routes/settings";
 import { snapshotsRoute } from "./routes/snapshots";
 import { tagsRoute } from "./routes/tags";
 import { transactionsRoute } from "./routes/transactions";
+import { sharedTripsRoute, tripsRoute } from "./routes/trips";
 
 const resources = new Hono<AuthEnv>()
     .use(requireSession)
@@ -35,7 +36,8 @@ const resources = new Hono<AuthEnv>()
     .route("/recurring", recurringRoute)
     .route("/recurring-buys", recurringBuysRoute)
     .route("/prices", pricesRoute)
-    .route("/imports", importsRoute);
+    .route("/imports", importsRoute)
+    .route("/trips", tripsRoute);
 
 export const app = new Hono()
     .basePath("/api")
@@ -45,6 +47,7 @@ export const app = new Hono()
         await connection`select 1`;
         return c.json({ ok: true });
     })
+    .route("/shared-trips", sharedTripsRoute)
     .route("/", resources);
 
 app.onError((error, c) => {

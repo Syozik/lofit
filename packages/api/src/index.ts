@@ -63,3 +63,19 @@ export type { NetWorthTrendState, TrendPoint, TrendSelection } from "./useNetWor
 export { INITIAL_TREND, useNetWorthTrend } from "./useNetWorthTrend";
 export { useAddRecurring, useRecurring, useRemoveRecurring, useUpdateRecurring } from "./useRecurring";
 export { useRecurringBuys, useRemoveRecurringBuy, useUpdateRecurringBuy } from "./useRecurringBuys";
+export type { SharedExpenseDraft, TripDraft, TripExpenseDraft, TripPatch, TripPaymentDraft } from "./trips";
+export {
+    useAddTrip,
+    useAddTripMember,
+    useAddTripPayment,
+    useDeleteTrip,
+    useDeleteTripExpense,
+    useDeleteSharedExpense,
+    useDeleteTripPayment,
+    useJoinSharedTrip,
+    useSaveSharedExpense,
+    useSaveTripExpense,
+    useSharedTrip,
+    useTrips,
+    useUpdateTrip,
+} from "./useTrips";

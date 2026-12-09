@@ -5,6 +5,7 @@ import {
     useHoldings,
     useRefreshPrices,
     useTransactions,
+    useTrips,
 } from "@lofit/api";
 import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import {
@@ -42,6 +43,8 @@ import { AccountSheet } from "./accountSheet";
 import { EntrySheet } from "./entrySheet";
 import { HoldingSheet } from "./holdingSheet";
 import { PortfolioChart } from "./portfolioChart";
+import { tripStanding } from "../helpers/trip";
+import { NewTripSheet, TripSheet } from "./tripSheet";
 
 type GroupHeadProps = {
     name: string;
@@ -159,6 +162,27 @@ function AccountCard({ holdings, open, onToggle, children, ...actions }: Account
                     <AccountActions {...actions} />
                 </div>
             )}
+        </div>
+    );
+}
+
+function TripRow({ account, settled, onOpen }: { account: Account; settled: boolean; onOpen: () => void }) {
+    return (
+        <div className="acct-card">
+            <button className="acct-row" onClick={onOpen}>
+                <span className="acct-text">
+                    <span className="acct-name">{account.name}</span>
+                    <span className="acct-sub">
+                        {settled ? "Shared · settled" : `Shared · ${tripStanding(account.nativeBalance, account.currency)}`}
+                    </span>
+                </span>
+                <span className="acct-figures">
+                    <span className={`acct-balance ${account.balance < 0 ? "negative" : ""}`}>
+                        {formatMoney(account.balance)}
+                    </span>
+                </span>
+                <span className="acct-caret">›</span>
+            </button>
         </div>
     );
 }
@@ -365,6 +389,9 @@ export function AccountsTab() {
     const [adding, setAdding] = useState(false);
     const [position, setPosition] = useState<Holding | null>(null);
     const [entry, setEntry] = useState<Transaction | null>(null);
+    const [tripId, setTripId] = useState<string | null>(null);
+    const [planning, setPlanning] = useState(false);
+    const trips = useTrips().data ?? [];
     const show = useToast();
     const desktop = useDesktop();
 
@@ -412,7 +439,7 @@ export function AccountsTab() {
             {refreshButton}
         </>
     );
-    const ordered = desktop ? sections.flatMap((section) => section.accounts) : [];
+    const ordered = desktop ? sections.flatMap((section) => section.accounts).filter((account) => !account.tripId) : [];
     const selected = ordered.find((account) => account.id === openId) ?? ordered[0];
 
     return (
@@ -443,6 +470,17 @@ export function AccountsTab() {
                                     {portfolio && <PortfolioChart holdings={held} />}
                                     {members.map((account) => {
                                         const own = holdingsFor(holdings, account.id);
+                                        if (account.tripId) {
+                                            const id = account.tripId;
+                                            return (
+                                                <TripRow
+                                                    key={account.id}
+                                                    account={account}
+                                                    settled={trips.some((trip) => trip.id === id && trip.settledAt)}
+                                                    onOpen={() => setTripId(id)}
+                                                />
+                                            );
+                                        }
                                         return desktop ? (
                                             <AccountPick
                                                 key={account.id}
@@ -493,6 +531,10 @@ export function AccountsTab() {
                         <Plus size={16} strokeWidth={1.5} aria-hidden />
                         Add an account
                     </button>
+                    <button className="btn btn-secondary btn-block accounts-trip" onClick={() => setPlanning(true)}>
+                        <Plus size={16} strokeWidth={1.5} aria-hidden />
+                        Start a shared expense
+                    </button>
                 </div>
 
                 {selected && (
@@ -515,6 +557,10 @@ export function AccountsTab() {
             </div>
 
             {adding && <AccountSheet onClose={() => setAdding(false)} onSaved={show} />}
+
+            {planning && <NewTripSheet onClose={() => setPlanning(false)} onCreated={(trip) => setTripId(trip.id)} />}
+
+            {tripId && <TripSheet tripId={tripId} onClose={() => setTripId(null)} />}
 
             {position && (
                 <HoldingSheet

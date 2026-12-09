@@ -136,3 +136,5 @@ export {
     FIXTURE_TAGS,
     FIXTURE_TRANSACTIONS,
 } from "./fixtures";
+export type { SharedTrip, Trip, TripExpense, TripLedger, TripMember, TripPayment, TripTransfer } from "./trip";
+export { memberSpend, settlePlan, shareOf, splitShares, tripBalances, tripTotal } from "./trip";

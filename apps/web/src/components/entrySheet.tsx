@@ -48,10 +48,11 @@ import type {
 } from "@lofit/domain";
 import { currencyFormat, entryName, parsePositive, tagsFromHistory, tagUsage, topTags } from "@lofit/view";
 import { ImagePlus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "../toast";
 import { ScreenshotImport } from "./screenshotImport";
 import { Sheet } from "./sheet";
+import { TripSheet } from "./tripSheet";
 
 type EntryMode = TransactionKind | "holding";
 
@@ -111,8 +112,14 @@ const TAGS_SHOWN = 5;
 
 const PAID_ELSEWHERE = "elsewhere";
 
-export function EntrySheet({ entry, onClose, onSaved }: Props) {
-    const { data: accounts } = useAccounts();
+export function EntrySheet(props: Props) {
+    const tripId = props.entry?.tripId;
+    return tripId ? <TripSheet tripId={tripId} onClose={props.onClose} /> : <EntryForm {...props} />;
+}
+
+function EntryForm({ entry, onClose, onSaved }: Props) {
+    const { data: everyAccount } = useAccounts();
+    const accounts = useMemo(() => everyAccount?.filter((account) => !account.tripId), [everyAccount]);
     const { data: history } = useTransactions();
     const { data: groups } = useGroups();
     const { data: tags } = useTags();

@@ -3,6 +3,7 @@ import {
     useGroups,
     useHoldings,
     useRefreshPrices,
+    useTrips,
 } from "@lofit/api";
 import {
     accountsByGroup,
@@ -40,7 +41,9 @@ import { HoldingSheet } from "../../components/HoldingSheet";
 import { PortfolioChart } from "../../components/PortfolioChart";
 import { Screen, Status, makeText } from "../../components/Screen";
 import { useToast } from "../../components/Toast";
+import { NewTripSheet, TripSheet, tripStanding } from "../../components/TripSheet";
 import { useOnline } from "../../connectivity";
+import { useGuest } from "../../mode";
 import type { Colors } from "../../theme";
 import { fonts, radius, space, useStyles, useTheme } from "../../theme";
 
@@ -160,6 +163,27 @@ function AccountCard({
     );
 }
 
+function TripRow({ account, settled, onOpen }: { account: Account; settled: boolean; onOpen: () => void }) {
+    const { colors } = useTheme();
+    const styles = useStyles(makeStyles);
+    return (
+        <View style={styles.card}>
+            <Pressable style={styles.row} onPress={onOpen}>
+                <View style={styles.rowText}>
+                    <Text style={styles.name} numberOfLines={1}>
+                        {account.name}
+                    </Text>
+                    <Text style={styles.sub} numberOfLines={1}>
+                        {settled ? "Shared · settled" : `Shared · ${tripStanding(account.nativeBalance, account.currency)}`}
+                    </Text>
+                </View>
+                <Text style={[styles.balance, account.balance < 0 && styles.negative]}>{formatMoney(account.balance)}</Text>
+                <ChevronRight size={16} color={colors.subtle} />
+            </Pressable>
+        </View>
+    );
+}
+
 const HoldingRow = memo(function HoldingRow({
     holding,
     onOpen,
@@ -212,6 +236,10 @@ export default function AccountsScreen() {
     const [deleting, setDeleting] = useState<Account | null>(null);
     const [adding, setAdding] = useState(false);
     const [position, setPosition] = useState<Holding | null>(null);
+    const [tripId, setTripId] = useState<string | null>(null);
+    const [planning, setPlanning] = useState(false);
+    const guest = useGuest();
+    const trips = useTrips(!guest).data ?? [];
 
     const queries = [accountsQuery, holdingsQuery, groupsQuery];
     const refreshing = queries.some((query) => query.isRefetching);
@@ -295,28 +323,38 @@ export default function AccountsScreen() {
                         )}
                         <View style={styles.list}>
                             {held.length > 0 && <PortfolioChart holdings={held} />}
-                            {stated.accounts.map((account) => (
-                                <AccountCard
-                                    key={account.id}
-                                    account={account}
-                                    holdings={holdingsFor(holdings, account.id)}
-                                    open={openId === account.id}
-                                    onToggle={() => toggle(account.id)}
-                                    onUpdate={() => setEditing(account)}
-                                    onHistory={() => setHistory(account)}
-                                    onDelete={() => setDeleting(account)}
-                                >
-                                    <View style={styles.holdings}>
-                                        {holdingsFor(holdings, account.id).map((holding) => (
-                                            <HoldingRow
-                                                key={holding.id}
-                                                holding={holding}
-                                                onOpen={setPosition}
-                                            />
-                                        ))}
-                                    </View>
-                                </AccountCard>
-                            ))}
+                            {stated.accounts.map((account) => {
+                                const shared = account.tripId;
+                                return shared ? (
+                                    <TripRow
+                                        key={account.id}
+                                        account={account}
+                                        settled={trips.some((trip) => trip.id === shared && trip.settledAt)}
+                                        onOpen={() => setTripId(shared)}
+                                    />
+                                ) : (
+                                    <AccountCard
+                                        key={account.id}
+                                        account={account}
+                                        holdings={holdingsFor(holdings, account.id)}
+                                        open={openId === account.id}
+                                        onToggle={() => toggle(account.id)}
+                                        onUpdate={() => setEditing(account)}
+                                        onHistory={() => setHistory(account)}
+                                        onDelete={() => setDeleting(account)}
+                                    >
+                                        <View style={styles.holdings}>
+                                            {holdingsFor(holdings, account.id).map((holding) => (
+                                                <HoldingRow
+                                                    key={holding.id}
+                                                    holding={holding}
+                                                    onOpen={setPosition}
+                                                />
+                                            ))}
+                                        </View>
+                                    </AccountCard>
+                                );
+                            })}
                         </View>
                     </View>
                 );
@@ -327,6 +365,17 @@ export default function AccountsScreen() {
                 icon={<Plus size={16} strokeWidth={1.5} color={colors.onAccent} />}
                 onPress={() => setAdding(true)}
             />
+            {!guest && (
+                <Button
+                    variant="secondary"
+                    label="Start a shared expense"
+                    icon={<Plus size={16} strokeWidth={1.5} color={colors.text} />}
+                    onPress={() => setPlanning(true)}
+                />
+            )}
+
+            {planning && <NewTripSheet onClose={() => setPlanning(false)} onCreated={(trip) => setTripId(trip.id)} />}
+            {tripId && <TripSheet tripId={tripId} onClose={() => setTripId(null)} />}
 
             {adding && <AccountSheet onClose={() => setAdding(false)} />}
             {editing && <AccountSheet account={editing} onClose={() => setEditing(null)} />}

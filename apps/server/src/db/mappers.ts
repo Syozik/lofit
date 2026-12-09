@@ -118,6 +118,7 @@ export function toTransaction(
     } else if (view && currency !== view.currency) {
         transaction.original = { amount: row.amount, currency: currency as Currency };
     }
+    if (row.tripId) transaction.tripId = row.tripId;
 
     return transaction;
 }
