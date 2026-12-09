@@ -5,6 +5,8 @@ import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
 import { app } from "./app";
 import { env } from "./env";
+import { wellKnownRoute } from "./mcp/access";
+import { mcpRoute } from "./mcp/route";
 import { rateLimit } from "./rateLimit";
 
 export const server = new Hono()
@@ -12,6 +14,8 @@ export const server = new Hono()
     .use(bodyLimit({ maxSize: 8 * 1024 * 1024 }))
     .use(secureHeaders())
     .use(rateLimit)
+    .route("/.well-known", wellKnownRoute)
+    .route("/mcp", mcpRoute)
     .route("/", app);
 
 if (env.webRoot) {

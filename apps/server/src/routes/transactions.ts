@@ -2,7 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { negateCents } from "@lofit/domain";
 import { newTransactionSchema } from "@lofit/domain/schemas";
 import { z } from "zod";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { AuthEnv } from "../auth/session";
@@ -11,36 +11,11 @@ import { toTransaction } from "../db/mappers";
 import { viewFor } from "../db/view";
 import { accounts, transactions, transactionTags } from "../db/schema";
 import { invalidBody } from "../http";
-import { booked, checkTags, currenciesOf, moves, record } from "../ledger";
+import { booked, checkTags, currenciesOf, listTransactions, moves, record } from "../ledger";
 
 export const transactionsRoute = new Hono<AuthEnv>()
     .get("/", async (c) => {
-        const userId = c.var.userId;
-
-        const rows = await db
-            .select()
-            .from(transactions)
-            .where(eq(transactions.userId, userId))
-            .orderBy(desc(transactions.occurredAt), desc(transactions.createdAt));
-
-        const tagged = await db
-            .select({ transactionId: transactionTags.transactionId, tagId: transactionTags.tagId })
-            .from(transactionTags)
-            .where(eq(transactionTags.userId, userId))
-            .orderBy(asc(transactionTags.position));
-
-        const tagIds = new Map<string, string[]>();
-        for (const row of tagged) {
-            const existing = tagIds.get(row.transactionId);
-            if (existing) existing.push(row.tagId);
-            else tagIds.set(row.transactionId, [row.tagId]);
-        }
-
-        const owned = await currenciesOf(userId);
-        const view = await viewFor(userId, c.var.currency, rows.at(-1)?.occurredAt.toISOString().slice(0, 10));
-        return c.json(
-            rows.map((row) => toTransaction(row, tagIds.get(row.id) ?? [], owned.get(row.accountId), view)),
-        );
+        return c.json(await listTransactions(c.var.userId, c.var.currency));
     })
     .post(
         "/",

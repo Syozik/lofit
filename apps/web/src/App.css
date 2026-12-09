@@ -3141,6 +3141,24 @@
     border-top: 1px solid var(--color-hairline, var(--color-divider));
 }
 
+.settings-connection {
+    padding-bottom: 10px;
+}
+
+.settings-row .input {
+    flex: 1;
+    min-width: 0;
+}
+
+.connect-list {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+}
+
 .settings-recurring-item.paused .settings-row {
     opacity: 0.55;
 }

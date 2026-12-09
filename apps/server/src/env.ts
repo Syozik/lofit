@@ -37,6 +37,7 @@ export const env = {
     databaseUrl: required("DATABASE_URL"),
     port,
     baseUrl: baseUrl(),
+    webUrl: process.env.WEB_URL ?? (production ? baseUrl() : "http://localhost:5173"),
     authSecret: secret("AUTH_SECRET", "lofit-development-secret-change-in-production"),
     trustedOrigins: origins(),
     devUserEmail: process.env.DEV_USER_EMAIL ?? "dev@lofit.local",

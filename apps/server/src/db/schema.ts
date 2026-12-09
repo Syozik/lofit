@@ -524,3 +524,160 @@ export const tripPayments = pgTable(
         check("trip_payments_amount_positive", sql`${t.amount} > 0`),
     ],
 );
+
+const list = (name: string) => text(name).array();
+
+export const oauthClients = pgTable("oauth_clients", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clientId: text("client_id").notNull().unique(),
+    clientSecret: text("client_secret"),
+    clientDiscoveryId: text("client_discovery_id"),
+    disabled: boolean("disabled").default(false),
+    skipConsent: boolean("skip_consent"),
+    enableEndSession: boolean("enable_end_session"),
+    subjectType: text("subject_type"),
+    scopes: list("scopes"),
+    clientCredentialsScopes: list("client_credentials_scopes"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    createdAt: instant("created_at"),
+    updatedAt: instant("updated_at"),
+    name: text("name"),
+    uri: text("uri"),
+    icon: text("icon"),
+    contacts: list("contacts"),
+    tos: text("tos"),
+    policy: text("policy"),
+    softwareId: text("software_id"),
+    softwareVersion: text("software_version"),
+    softwareStatement: text("software_statement"),
+    redirectUris: list("redirect_uris").notNull(),
+    postLogoutRedirectUris: list("post_logout_redirect_uris"),
+    backchannelLogoutUri: text("backchannel_logout_uri"),
+    backchannelLogoutSessionRequired: boolean("backchannel_logout_session_required"),
+    tokenEndpointAuthMethod: text("token_endpoint_auth_method"),
+    applicationType: text("application_type"),
+    jwks: text("jwks"),
+    jwksUri: text("jwks_uri"),
+    grantTypes: list("grant_types"),
+    responseTypes: list("response_types"),
+    requirePKCE: boolean("require_pkce"),
+    dpopBoundAccessTokens: boolean("dpop_bound_access_tokens"),
+    referenceId: text("reference_id"),
+    metadata: jsonb("metadata"),
+});
+
+export const oauthResources = pgTable("oauth_resources", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    identifier: text("identifier").notNull().unique(),
+    name: text("name").notNull(),
+    accessTokenTtl: integer("access_token_ttl"),
+    refreshTokenTtl: integer("refresh_token_ttl"),
+    signingAlgorithm: text("signing_algorithm"),
+    signingKeyId: text("signing_key_id"),
+    allowedScopes: list("allowed_scopes"),
+    customClaims: jsonb("custom_claims"),
+    dpopBoundAccessTokensRequired: boolean("dpop_bound_access_tokens_required"),
+    disabled: boolean("disabled").default(false),
+    createdAt: instant("created_at"),
+    updatedAt: instant("updated_at"),
+    policyVersion: integer("policy_version"),
+    metadata: jsonb("metadata"),
+});
+
+export const oauthClientResources = pgTable(
+    "oauth_client_resources",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        clientId: text("client_id")
+            .notNull()
+            .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+        resourceId: text("resource_id")
+            .notNull()
+            .references(() => oauthResources.identifier, { onDelete: "cascade" }),
+        metadata: jsonb("metadata"),
+        createdAt: instant("created_at"),
+    },
+    (table) => [unique("oauth_client_resources_unique").on(table.clientId, table.resourceId)],
+);
+
+export const oauthRefreshTokens = pgTable(
+    "oauth_refresh_tokens",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        token: text("token").notNull().unique(),
+        clientId: text("client_id")
+            .notNull()
+            .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+        sessionId: uuid("session_id").references(() => authSessions.id, { onDelete: "set null" }),
+        userId: uuid("user_id")
+            .notNull()
+            .references(() => users.id, { onDelete: "cascade" }),
+        referenceId: text("reference_id"),
+        authorizationCodeId: text("authorization_code_id"),
+        resources: list("resources"),
+        requestedUserInfoClaims: list("requested_user_info_claims"),
+        expiresAt: instant("expires_at").notNull(),
+        createdAt: instant("created_at").notNull(),
+        revoked: instant("revoked"),
+        rotatedAt: instant("rotated_at"),
+        rotationReplayResponse: text("rotation_replay_response"),
+        rotationReplayExpiresAt: instant("rotation_replay_expires_at"),
+        authTime: instant("auth_time"),
+        confirmation: jsonb("confirmation"),
+        scopes: list("scopes").notNull(),
+    },
+    (table) => [index("oauth_refresh_tokens_user_idx").on(table.userId, table.clientId)],
+);
+
+export const oauthAccessTokens = pgTable("oauth_access_tokens", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    token: text("token").notNull().unique(),
+    clientId: text("client_id")
+        .notNull()
+        .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").references(() => authSessions.id, { onDelete: "set null" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    authorizationCodeId: text("authorization_code_id"),
+    resources: list("resources"),
+    requestedUserInfoClaims: list("requested_user_info_claims"),
+    refreshId: uuid("refresh_id").references(() => oauthRefreshTokens.id, { onDelete: "cascade" }),
+    expiresAt: instant("expires_at").notNull(),
+    createdAt: instant("created_at").notNull(),
+    revoked: instant("revoked"),
+    confirmation: jsonb("confirmation"),
+    scopes: list("scopes").notNull(),
+});
+
+export const oauthConsents = pgTable(
+    "oauth_consents",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        clientId: text("client_id")
+            .notNull()
+            .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+        userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+        referenceId: text("reference_id"),
+        resources: list("resources"),
+        requestedUserInfoClaims: list("requested_user_info_claims"),
+        scopes: list("scopes").notNull(),
+        createdAt: instant("created_at").notNull(),
+        updatedAt: instant("updated_at").notNull(),
+    },
+    (table) => [index("oauth_consents_user_idx").on(table.userId)],
+);
+
+export const oauthClientAssertions = pgTable("oauth_client_assertions", {
+    id: text("id").primaryKey(),
+    expiresAt: instant("expires_at").notNull(),
+});
+
+export const authJwks = pgTable("auth_jwks", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    publicKey: text("public_key").notNull(),
+    privateKey: text("private_key").notNull(),
+    createdAt: instant("created_at").notNull(),
+    expiresAt: instant("expires_at"),
+    alg: text("alg"),
+    crv: text("crv"),
+});

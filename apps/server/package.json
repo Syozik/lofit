@@ -21,9 +21,11 @@
     "dependencies": {
         "@anthropic-ai/sdk": "^1.3.0",
         "@better-auth/expo": "1.7.7",
+        "@better-auth/oauth-provider": "1.7.7",
         "@hono/node-server": "^2.1.1",
         "@hono/zod-validator": "^0.9.1",
         "@lofit/domain": "workspace:^",
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "better-auth": "^1.7.7",
         "drizzle-orm": "^0.45.2",
         "hono": "^4.13.14",

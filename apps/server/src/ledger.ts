@@ -1,12 +1,14 @@
 import { balanceChanges, negateCents, toBase } from "@lofit/domain";
-import type { Cents } from "@lofit/domain";
+import type { Cents, Transaction } from "@lofit/domain";
 import type { newTransactionSchema } from "@lofit/domain/schemas";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import { db } from "./db/client";
+import { toTransaction } from "./db/mappers";
 import { accounts, tags, transactions, transactionTags } from "./db/schema";
+import { viewFor } from "./db/view";
 import { perBaseOn } from "./prices/history";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -25,6 +27,31 @@ export async function currenciesOf(userId: string): Promise<Map<string, string>>
         .from(accounts)
         .where(eq(accounts.userId, userId));
     return new Map(rows.map((row) => [row.id, row.currency]));
+}
+
+export async function listTransactions(userId: string, currency: string): Promise<Transaction[]> {
+    const rows = await db
+        .select()
+        .from(transactions)
+        .where(eq(transactions.userId, userId))
+        .orderBy(desc(transactions.occurredAt), desc(transactions.createdAt));
+
+    const tagged = await db
+        .select({ transactionId: transactionTags.transactionId, tagId: transactionTags.tagId })
+        .from(transactionTags)
+        .where(eq(transactionTags.userId, userId))
+        .orderBy(asc(transactionTags.position));
+
+    const tagIds = new Map<string, string[]>();
+    for (const row of tagged) {
+        const existing = tagIds.get(row.transactionId);
+        if (existing) existing.push(row.tagId);
+        else tagIds.set(row.transactionId, [row.tagId]);
+    }
+
+    const owned = await currenciesOf(userId);
+    const view = await viewFor(userId, currency, rows.at(-1)?.occurredAt.toISOString().slice(0, 10));
+    return rows.map((row) => toTransaction(row, tagIds.get(row.id) ?? [], owned.get(row.accountId), view));
 }
 
 export async function converted(amount: Cents, from: string, to: string, day: string): Promise<Cents> {

@@ -7,6 +7,7 @@ import { ChartPie, Eye, EyeOff, LogOut, Plus, Receipt, Settings, WalletCards } f
 import type { LucideIcon } from "lucide-react";
 import "./App.css";
 import { EntrySheet } from "./components/entrySheet";
+import { ConnectApp } from "./components/connectApp";
 import { SignIn } from "./components/signIn";
 import { NetWorthTab } from "./components/netWorthTab";
 import { AccountsTab } from "./components/accountsTab";
@@ -174,6 +175,7 @@ function App() {
 
     if (isPending) return <main className="gate" />;
     if (!session) return <SignIn />;
+    if (window.location.pathname === "/consent") return <ConnectApp />;
 
     const currency = session.user.currency;
     return <AppShell signedUpWith={isCurrency(currency) ? currency : "EUR"} />;

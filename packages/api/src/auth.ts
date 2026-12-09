@@ -50,3 +50,20 @@ export async function deleteUser(password: string): Promise<void> {
     const { error } = await auth().deleteUser({ password });
     if (error) throw new Error(error.message ?? "The account could not be deleted.");
 }
+
+export async function fetchConnectingApp(clientId: string): Promise<string> {
+    const { data, error } = await auth().$fetch<{ client_name?: string }>("/oauth2/public-client", {
+        query: { client_id: clientId },
+    });
+    if (error) throw new Error("This app is not registered with lofit.");
+    return data.client_name?.trim() || "An app";
+}
+
+export async function answerConnection(accept: boolean, query: string): Promise<string> {
+    const { data, error } = await auth().$fetch<{ url?: string }>("/oauth2/consent", {
+        method: "POST",
+        body: { accept, oauth_query: query },
+    });
+    if (error || !data.url) throw new Error("This request has expired. Start again from your AI app.");
+    return data.url;
+}

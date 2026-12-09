@@ -9,6 +9,8 @@ import {
     useUpdateRecurring,
     useUpdateRecurringBuy,
     useAccounts,
+    useConnections,
+    useRemoveConnection,
     useTags,
     useTransactions,
     useUpdateSettings,
@@ -340,6 +342,65 @@ function RecurringList() {
     );
 }
 
+function ConnectAi({ onSaved }: { onSaved: (message: string) => void }) {
+    const connections = useConnections();
+    const remove = useRemoveConnection();
+    const url = connections.data?.url;
+    const apps = connections.data?.connections ?? [];
+
+    async function copy() {
+        if (!url) return;
+        await navigator.clipboard.writeText(url);
+        onSaved("Address copied");
+    }
+
+    return (
+        <div className="settings-password settings-recurring">
+            <div className="settings-row-text">
+                <span>Connect AI</span>
+                <span className="gate-hint">
+                    Ask Claude, ChatGPT or another AI app about your money. Add this address there as a connector,
+                    then sign in to lofit when it asks. Apps can read your data, never change it.
+                </span>
+            </div>
+            <div className="settings-row">
+                <input className="input" readOnly aria-label="Connector address" value={url ?? ""} />
+                <button className="btn btn-secondary" disabled={!url} onClick={() => void copy()}>
+                    Copy
+                </button>
+            </div>
+            {apps.length > 0 && (
+                <div className="settings-recurring-card">
+                    {apps.map((app) => (
+                        <div key={app.id} className="settings-recurring-item settings-connection">
+                            <div className="settings-row">
+                                <div className="settings-row-text">
+                                    <span className="settings-recurring-name">{app.name}</span>
+                                    <span className="gate-hint">
+                                        Connected {dayFormat.format(new Date(app.connectedAt))}
+                                    </span>
+                                </div>
+                                <button
+                                    className="btn btn-ghost settings-recurring-delete"
+                                    disabled={remove.isPending}
+                                    onClick={() =>
+                                        remove.mutate(app.id, { onSuccess: () => onSaved(`${app.name} disconnected`) })
+                                    }
+                                >
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+            {(connections.error ?? remove.error) && (
+                <span className="gate-error">{(connections.error ?? remove.error)?.message}</span>
+            )}
+        </div>
+    );
+}
+
 function DeleteAccount() {
     const queryClient = useQueryClient();
     const [confirming, setConfirming] = useState(false);
@@ -456,6 +517,8 @@ export function SettingsSheet({ onClose, onSaved }: Props) {
                 </label>
 
                 <RecurringList />
+
+                <ConnectAi onSaved={onSaved} />
 
                 <ExportData />
 
