@@ -1,11 +1,13 @@
 import {
     changePassword,
     deleteUser,
+    useConnections,
     useDisplayCurrency,
     useRecurring,
     useRecurringBuys,
     useRemoveRecurring,
     useRemoveRecurringBuy,
+    useRemoveConnection,
     useUpdateRecurring,
     useUpdateRecurringBuy,
     useUpdateSettings,
@@ -16,8 +18,8 @@ import { dayFormat, parsePositive } from "@lofit/view";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Pause, Pencil, Play, Repeat, Trash2, TrendingUp } from "lucide-react-native";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pause, Pencil, Play, Repeat, Sparkles, Trash2, TrendingUp } from "lucide-react-native";
+import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { useOnline } from "../connectivity";
 import { useGuest } from "../mode";
 import { forgetCache } from "../queryClient";
@@ -312,6 +314,71 @@ function RecurringList() {
     );
 }
 
+function ConnectAi() {
+    const styles = useStyles(makeStyles);
+    const { colors } = useTheme();
+    const show = useToast();
+    const connections = useConnections();
+    const remove = useRemoveConnection();
+    const url = connections.data?.url;
+    const apps = connections.data?.connections ?? [];
+    const failure = connections.error ?? remove.error;
+
+    return (
+        <View style={[styles.divided, styles.section]}>
+            <View style={styles.settingText}>
+                <Text style={styles.settingName}>Connect AI</Text>
+                <Text style={styles.settingHint}>
+                    Ask Claude, ChatGPT or another AI app about your money. Add this address there as a connector,
+                    then sign in to lofit when it asks. Apps can read your data, never change it.
+                </Text>
+            </View>
+            <View style={styles.settingRow}>
+                <Text style={styles.address} numberOfLines={1} selectable>
+                    {url ?? "…"}
+                </Text>
+                <Button
+                    variant="secondary"
+                    label="Share"
+                    disabled={!url}
+                    onPress={() => url && void Share.share({ message: url })}
+                />
+            </View>
+            {apps.length > 0 && (
+                <View style={styles.card}>
+                    {apps.map((app, index) => (
+                        <View key={app.id} style={[styles.item, index > 0 && styles.itemDivided]}>
+                            <View style={styles.itemRow}>
+                                <View style={styles.itemMain}>
+                                    <View style={styles.badge}>
+                                        <Sparkles size={15} strokeWidth={1.75} color={colors.accent} />
+                                    </View>
+                                    <View style={styles.settingText}>
+                                        <Text style={styles.itemName}>{app.name}</Text>
+                                        <Text style={styles.settingHint}>
+                                            Connected {dayFormat.format(new Date(app.connectedAt))}
+                                        </Text>
+                                    </View>
+                                </View>
+                                <IconAction
+                                    label={`Remove ${app.name}`}
+                                    disabled={remove.isPending}
+                                    onPress={() =>
+                                        remove.mutate(app.id, { onSuccess: () => show(`${app.name} disconnected`) })
+                                    }
+                                >
+                                    <Trash2 size={15} strokeWidth={1.75} color={colors.danger} />
+                                </IconAction>
+                            </View>
+                        </View>
+                    ))}
+                </View>
+            )}
+            {failure && <Text style={styles.error}>{failure.message}</Text>}
+        </View>
+    );
+}
+
 function DeleteAccount() {
     const styles = useStyles(makeStyles);
     const client = useQueryClient();
@@ -401,6 +468,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
             <RecurringList />
 
+            {!guest && <ConnectAi />}
+
             <View style={styles.divided}>
                 <ExportData />
             </View>
@@ -462,6 +531,18 @@ const makeStyles = (colors: Colors) =>
         iconAction: { width: 30, height: 30, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
         dim: { opacity: 0.5 },
         editor: { gap: space[3], paddingTop: space[2], paddingBottom: space[2] },
+        address: {
+            flex: 1,
+            fontFamily: fonts.regular,
+            fontSize: 14,
+            color: colors.text,
+            backgroundColor: colors.surface,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: colors.divider,
+            borderRadius: radius.md,
+            paddingHorizontal: space[3],
+            paddingVertical: space[3],
+        },
         settingRow: { flexDirection: "row", alignItems: "center", gap: space[4] },
         settingText: { flex: 1, gap: 2 },
         settingName: { fontFamily: fonts.regular, fontSize: 14, color: colors.text },
