@@ -53,6 +53,13 @@ const FEATURES = [
         shot: "spending",
         alt: "The spending screen with a monthly total, a breakdown by tag and a chart by month",
     },
+    {
+        kicker: "Ask your AI",
+        title: "Ask Claude or ChatGPT about your money",
+        text: "Connect an AI app and ask where your money went last month or how your portfolio is doing. It can read your balances, spending and investments to answer, and it can't change anything. You can remove its access at any time.",
+        shot: "ai",
+        alt: "The settings screen with the address to connect an AI app and a connected app that can be removed",
+    },
 ];
 
 const ALSO = [
