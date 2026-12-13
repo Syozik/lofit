@@ -5,12 +5,14 @@ import type { Cents, Currency, SharedTrip, Trip } from "@lofit/domain";
 import {
     newTripSchema,
     sharedExpenseSchema,
+    sharedPaymentSchema,
+    tripConfirmSchema,
     tripExpenseSchema,
     tripMemberSchema,
     tripPatchSchema,
     tripPaymentSchema,
 } from "@lofit/domain/schemas";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -78,6 +80,8 @@ async function assemble(rows: readonly TripRow[]): Promise<Trip[]> {
                     amount: payment.amount,
                     occurredAt: payment.occurredAt.toISOString(),
                     ...(payment.accountId ? { accountId: payment.accountId } : {}),
+                    ...(payment.confirmed ? {} : { pending: true }),
+                    ...(payment.addedBy ? { addedBy: payment.addedBy } : {}),
                 })),
         };
         if (row.settledAt) trip.settledAt = row.settledAt.toISOString();
@@ -221,6 +225,7 @@ async function paymentEntries(trip: Context, draft: PaymentDraft, display: strin
 }
 
 const MAX_EXPENSES = 1000;
+const MAX_PAYMENTS = 1000;
 const MAX_PEOPLE = 30;
 
 type ExpensePlan = Awaited<ReturnType<typeof expensePlan>>;
@@ -457,6 +462,45 @@ export const tripsRoute = new Hono<AuthEnv>()
 
         return c.json(await tripOf(userId, id), 201);
     })
+    .post("/:id/payments/:itemId/confirm", itemParam, body(tripConfirmSchema), async (c) => {
+        const { id, itemId } = c.req.valid("param");
+        const userId = c.var.userId;
+        const { accountId } = c.req.valid("json");
+        const trip = await context(userId, id);
+        open(trip);
+
+        const [payment] = await db
+            .select()
+            .from(tripPayments)
+            .where(and(eq(tripPayments.id, itemId), eq(tripPayments.tripId, id)))
+            .limit(1);
+        if (!payment) throw new HTTPException(404, { message: "No such payment" });
+        if (payment.confirmed) throw new HTTPException(409, { message: "That payment is already confirmed" });
+
+        const entries = await paymentEntries(
+            trip,
+            {
+                from: payment.fromMember,
+                to: payment.toMember,
+                amount: payment.amount,
+                accountId,
+                occurredAt: payment.occurredAt.toISOString(),
+            },
+            c.var.currency,
+        );
+
+        await db.transaction(async (tx) => {
+            const confirmed = await tx
+                .update(tripPayments)
+                .set({ confirmed: true, accountId })
+                .where(and(eq(tripPayments.id, itemId), eq(tripPayments.confirmed, false)))
+                .returning({ id: tripPayments.id });
+            if (confirmed.length === 0) throw new HTTPException(409, { message: "That payment is already confirmed" });
+            await recordAll(tx, userId, entries, { tripId: id, tripPaymentId: itemId });
+        });
+
+        return c.json(await tripOf(userId, id));
+    })
     .delete("/:id/payments/:itemId", itemParam, async (c) => {
         const { id, itemId } = c.req.valid("param");
         const userId = c.var.userId;
@@ -592,5 +636,49 @@ export const sharedTripsRoute = new Hono()
         await friendExpense(trip, itemId);
 
         await removeExpense(trip, itemId);
+        return c.json(await sharedView(token));
+    })
+    .post("/:token/payments", body(sharedPaymentSchema), async (c) => {
+        const token = c.req.param("token");
+        const trip = await editing(token);
+        const draft = c.req.valid("json");
+        known(trip.members, [draft.from, draft.to, draft.by]);
+
+        const [existing] = await db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(tripPayments)
+            .where(eq(tripPayments.tripId, trip.row.id));
+        if ((existing?.count ?? 0) >= MAX_PAYMENTS) throw new HTTPException(409, { message: "That is too many payments" });
+
+        await db.insert(tripPayments).values({
+            tripId: trip.row.id,
+            userId: trip.row.userId,
+            fromMember: draft.from,
+            toMember: draft.to,
+            amount: draft.amount,
+            confirmed: draft.from !== trip.self.id && draft.to !== trip.self.id,
+            addedBy: draft.by,
+            occurredAt: new Date(draft.occurredAt),
+        });
+
+        return c.json(await sharedView(token), 201);
+    })
+    .delete("/:token/payments/:itemId", sharedItemParam, async (c) => {
+        const { token, itemId } = c.req.valid("param");
+        const trip = await editing(token);
+
+        const [payment] = await db
+            .select()
+            .from(tripPayments)
+            .where(and(eq(tripPayments.id, itemId), eq(tripPayments.tripId, trip.row.id)))
+            .limit(1);
+        if (!payment) throw new HTTPException(404, { message: "No such payment" });
+        if (!payment.addedBy || payment.accountId) {
+            throw new HTTPException(403, { message: `Only ${trip.self.name} can undo this payment` });
+        }
+
+        await db
+            .delete(tripPayments)
+            .where(and(eq(tripPayments.id, itemId), isNull(tripPayments.accountId)));
         return c.json(await sharedView(token));
     });

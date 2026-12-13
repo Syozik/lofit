@@ -45,7 +45,7 @@ export default function TabsLayout() {
         <EntryContext.Provider value={openEntry}>
             <BlurTargetsProvider>
                 <Tabs
-                    key={`${currency}-${hidden}`}
+                    key={currency}
                     screenOptions={{
                         headerShown: false,
                         animation: "shift",

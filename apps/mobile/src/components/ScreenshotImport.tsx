@@ -1,5 +1,6 @@
 import { isUnreachable } from "@lofit/api";
 import type { Screenshot } from "@lofit/api";
+import { isStatementFile } from "@lofit/domain";
 import * as DocumentPicker from "expo-document-picker";
 import { TriangleAlert } from "lucide-react-native";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
@@ -19,15 +20,36 @@ const MEDIA_TYPES: Record<string, Screenshot["mediaType"]> = {
     "application/pdf": "application/pdf",
 };
 
-export type Picked = { screenshot: Screenshot } | { tooLarge: true } | { unsupported: true } | null;
+export type Picked =
+    | { screenshot: Screenshot }
+    | { statement: string }
+    | { tooLarge: true }
+    | { unsupported: true }
+    | null;
 
-export async function pickFile(): Promise<Picked> {
+const STATEMENT_TYPES = [
+    "text/csv",
+    "text/comma-separated-values",
+    "text/plain",
+    "text/xml",
+    "application/xml",
+    "application/vnd.ms-excel",
+];
+
+const MAX_STATEMENT_BYTES = 5_000_000;
+
+export async function pickFile(statementsOnly = false): Promise<Picked> {
     const result = await DocumentPicker.getDocumentAsync({
-        type: ["image/*", "application/pdf"],
+        type: statementsOnly ? STATEMENT_TYPES : ["image/*", "application/pdf", ...STATEMENT_TYPES],
         copyToCacheDirectory: true,
     });
     const file = result.canceled ? undefined : result.assets[0];
     if (!file) return null;
+    if (isStatementFile(file.name, file.mimeType?.toLowerCase() ?? "")) {
+        if (file.size !== undefined && file.size > MAX_STATEMENT_BYTES) return { tooLarge: true };
+        return { statement: await (await fetch(file.uri)).text() };
+    }
+    if (statementsOnly) return { unsupported: true };
     const mediaType = file.mimeType ? MEDIA_TYPES[file.mimeType.toLowerCase()] : undefined;
     if (!mediaType) return { unsupported: true };
     if (file.size !== undefined && Math.ceil(file.size / 3) * 4 > MAX_BASE64) return { tooLarge: true };

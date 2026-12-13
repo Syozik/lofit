@@ -31,3 +31,17 @@ export async function deleteTransaction(id: string): Promise<void> {
     const response = await api().transactions[":id"].$delete({ param: { id } });
     if (!response.ok) throw await apiError(response);
 }
+
+export async function importTransactions(batch: {
+    entries: readonly NewTransaction[];
+    keepBalances: boolean;
+}): Promise<{ added: number }> {
+    const response = await api().transactions.import.$post({
+        json: {
+            keepBalances: batch.keepBalances,
+            entries: batch.entries.map((entry) => ({ ...entry, tagIds: [...entry.tagIds] })),
+        },
+    });
+    if (!response.ok) throw await apiError(response);
+    return (await response.json()) as { added: number };
+}

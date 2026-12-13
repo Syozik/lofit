@@ -5,6 +5,7 @@ import { CURRENCIES } from "./money";
 import { ASSET_TYPES, TRANSACTION_KINDS } from "./types";
 import { TAG_KINDS } from "./tag";
 import { BUY_BASES, CADENCES } from "./recurring";
+import { MAX_IMPORT_ENTRIES } from "./statement";
 
 const MAX_CENTS = 1e13;
 
@@ -67,6 +68,11 @@ export const newTransactionSchema = z
             });
         }
     });
+
+export const transactionImportSchema = z.object({
+    keepBalances: z.boolean().default(false),
+    entries: z.array(newTransactionSchema).min(1).max(MAX_IMPORT_ENTRIES),
+});
 
 const quoteSchema = z.discriminatedUnion("source", [
     z.object({
@@ -273,6 +279,18 @@ export const tripPaymentSchema = z
         amount: positiveCentsSchema,
         accountId: z.uuid().optional(),
         occurredAt: instantSchema,
+    })
+    .refine((payment) => payment.from !== payment.to, "A payment needs two different people");
+
+export const tripConfirmSchema = z.object({ accountId: z.uuid() });
+
+export const sharedPaymentSchema = z
+    .object({
+        from: z.uuid(),
+        to: z.uuid(),
+        amount: positiveCentsSchema,
+        occurredAt: instantSchema,
+        by: z.uuid(),
     })
     .refine((payment) => payment.from !== payment.to, "A payment needs two different people");
 

@@ -28,6 +28,7 @@ import {
     euros,
     investingGroups,
     isCurrency,
+    isStatementFile,
     KIND_LABELS,
     tagsFor,
 } from "@lofit/domain";
@@ -51,6 +52,7 @@ import { ImagePlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "../toast";
 import { ScreenshotImport } from "./screenshotImport";
+import { StatementImport } from "./statementImport";
 import { Sheet } from "./sheet";
 import { TripSheet } from "./tripSheet";
 
@@ -493,6 +495,25 @@ function EntryForm({ entry, onClose, onSaved }: Props) {
         saveTransaction(value);
     }
 
+    if (screenshot && isStatementFile(screenshot.name, screenshot.type)) {
+        return (
+            <Sheet label="From statement" onClose={onClose}>
+                <StatementImport
+                    file={screenshot}
+                    accounts={accounts ?? []}
+                    history={history ?? []}
+                    tags={tags ?? []}
+                    account={from}
+                    onBack={() => setScreenshot(null)}
+                    onSaved={(message) => {
+                        onSaved(message);
+                        onClose();
+                    }}
+                />
+            </Sheet>
+        );
+    }
+
     if (screenshot) {
         return (
             <Sheet label={screenshot.type === "application/pdf" ? "From statement" : "From screenshot"} onClose={onClose}>
@@ -573,13 +594,13 @@ function EntryForm({ entry, onClose, onSaved }: Props) {
                         onClick={() => picker.current?.click()}
                     >
                         <ImagePlus size={15} strokeWidth={1.5} aria-hidden />
-                        {isHolding ? "From screenshot" : "From screenshot or statement"}
+                        {isHolding ? "From screenshot" : "From screenshot, statement or CSV"}
                     </button>
                 )}
                 <input
                     ref={picker}
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept="image/*,application/pdf,.csv,.tsv,.xml,text/csv"
                     hidden
                     onChange={(event) => {
                         const file = event.target.files?.[0];

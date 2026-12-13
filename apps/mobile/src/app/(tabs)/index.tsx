@@ -44,6 +44,7 @@ import { RecentTransactions } from "../../components/RecentTransactions";
 import { Screen, Status, makeText } from "../../components/Screen";
 import type { Colors } from "../../theme";
 import { fonts, radius, space, useStyles, useTheme } from "../../theme";
+import { useAmountsHidden } from "../../privacy";
 
 type ChartMode = "mix" | "trend";
 
@@ -65,6 +66,7 @@ function DeltaLine({ delta, previous }: { delta: Delta; previous: string }) {
 }
 
 export default function NetWorthScreen() {
+    useAmountsHidden();
     const accounts = useAccounts();
     const holdings = useHoldings();
     const snapshots = useSnapshots();

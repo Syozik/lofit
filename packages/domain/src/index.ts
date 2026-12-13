@@ -137,4 +137,6 @@ export {
     FIXTURE_TRANSACTIONS,
 } from "./fixtures";
 export type { SharedTrip, Trip, TripExpense, TripLedger, TripMember, TripPayment, TripTransfer } from "./trip";
+export type { StatementRow } from "./statement";
+export { isStatementFile, MAX_IMPORT_ENTRIES, parseStatement } from "./statement";
 export { memberSpend, settlePlan, shareOf, splitShares, tripBalances, tripTotal } from "./trip";

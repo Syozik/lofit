@@ -3,6 +3,7 @@ import {
     useAddTrip,
     useAddTripMember,
     useAddTripPayment,
+    useConfirmTripPayment,
     useDeleteTrip,
     useDeleteTripExpense,
     useDeleteTripPayment,
@@ -287,12 +288,34 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
     const accounts = usePayingAccounts();
     const pay = useAddTripPayment();
     const undo = useDeleteTripPayment();
+    const confirm = useConfirmTripPayment();
+    const fieldStyles = useStyles(makeFieldStyles);
     const [accountId, setAccountId] = useState("");
+    const [amounts, setAmounts] = useState<Record<string, string>>({});
     const self = trip.members.find((member) => member.self)?.id;
     const account = accountId || accounts[0]?.id || "";
     const involves = (step: TripTransfer) => step.from === self || step.to === self;
     const settled = trip.settledAt !== undefined;
-    const error = pay.error ?? undo.error;
+    const error = pay.error ?? undo.error ?? confirm.error;
+    const keyOf = (step: TripTransfer) => `${step.from}-${step.to}`;
+    const amountOf = (step: TripTransfer) => amounts[keyOf(step)] ?? (step.amount / 100).toFixed(2);
+    const awaiting = trip.payments.some((payment) => payment.pending);
+
+    function markPaid(step: TripTransfer) {
+        const value = parsePositive(amountOf(step));
+        if (value === undefined) return;
+        setAmounts({});
+        pay.mutate({
+            id: trip.id,
+            draft: {
+                from: step.from,
+                to: step.to,
+                amount: euros(value),
+                ...(involves(step) ? { accountId: account } : {}),
+                occurredAt: new Date().toISOString(),
+            },
+        });
+    }
 
     if (plan.length === 0 && trip.payments.length === 0) return null;
 
@@ -300,7 +323,7 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
         <View style={styles.section}>
             <Text style={styles.kicker}>Settle up</Text>
             {plan.length === 0 && <Text style={styles.empty}>Everyone is square</Text>}
-            {!settled && plan.some(involves) && accounts.length > 1 && (
+            {!settled && (plan.some(involves) || awaiting) && accounts.length > 1 && (
                 <Select
                     label="Your side goes through"
                     value={account}
@@ -309,27 +332,30 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                 />
             )}
             {plan.map((step) => (
-                <View key={`${step.from}-${step.to}`} style={styles.line}>
+                <View key={keyOf(step)} style={styles.line}>
                     <Text style={styles.lineText}>
                         {nameOf(trip.members, step.from)} → {nameOf(trip.members, step.to, "you")}
                     </Text>
-                    <Text style={styles.lineValue}>{formatMoney(step.amount, trip.currency)}</Text>
+                    {settled ? (
+                        <Text style={styles.lineValue}>{formatMoney(step.amount, trip.currency)}</Text>
+                    ) : (
+                        <TextInput
+                            style={[fieldStyles.input, styles.amount]}
+                            keyboardType="decimal-pad"
+                            accessibilityLabel={`Amount ${nameOf(trip.members, step.from)} paid`}
+                            value={amountOf(step)}
+                            onChangeText={(text) => setAmounts({ ...amounts, [keyOf(step)]: text })}
+                        />
+                    )}
                     {!settled && (
                         <Pressable
                             hitSlop={8}
-                            disabled={pay.isPending || (involves(step) && !account)}
-                            onPress={() =>
-                                pay.mutate({
-                                    id: trip.id,
-                                    draft: {
-                                        from: step.from,
-                                        to: step.to,
-                                        amount: step.amount,
-                                        ...(involves(step) ? { accountId: account } : {}),
-                                        occurredAt: new Date().toISOString(),
-                                    },
-                                })
+                            disabled={
+                                pay.isPending ||
+                                parsePositive(amountOf(step)) === undefined ||
+                                (involves(step) && !account)
                             }
+                            onPress={() => markPaid(step)}
                         >
                             <Text style={styles.link}>Mark paid</Text>
                         </Pressable>
@@ -341,15 +367,27 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                     <Text style={[styles.lineText, styles.quiet]}>
                         {nameOf(trip.members, payment.from)} paid {nameOf(trip.members, payment.to, "you")} ·{" "}
                         {dayFormat.format(new Date(payment.occurredAt))}
+                        {payment.pending
+                            ? ` · ${payment.addedBy ? `${nameOf(trip.members, payment.addedBy)} says so` : "unconfirmed"}`
+                            : ""}
                     </Text>
                     <Text style={[styles.lineValue, styles.quiet]}>{formatMoney(payment.amount, trip.currency)}</Text>
+                    {!settled && payment.pending && (
+                        <Pressable
+                            hitSlop={8}
+                            disabled={confirm.isPending || !account}
+                            onPress={() => confirm.mutate({ id: trip.id, paymentId: payment.id, accountId: account })}
+                        >
+                            <Text style={styles.link}>Confirm</Text>
+                        </Pressable>
+                    )}
                     {!settled && (
                         <Pressable
                             hitSlop={8}
                             disabled={undo.isPending}
                             onPress={() => undo.mutate({ id: trip.id, paymentId: payment.id })}
                         >
-                            <Text style={styles.link}>Undo</Text>
+                            <Text style={styles.link}>{payment.pending ? "Reject" : "Undo"}</Text>
                         </Pressable>
                     )}
                 </View>
@@ -468,7 +506,7 @@ export function TripSheet({ tripId, onClose }: Props) {
                             </Text>
                             <Text style={[styles.lineValue, balance < 0 && styles.quiet]}>
                                 {balance === 0
-                                    ? "square"
+                                    ? ""
                                     : `${balance > 0 ? "gets back" : "owes"} ${formatMoney(Math.abs(balance) as Cents, trip.currency)}`}
                             </Text>
                         </View>
@@ -547,7 +585,7 @@ export function TripSheet({ tripId, onClose }: Props) {
                 />
                 <ShareLink
                     create="Create a link friends can edit"
-                    hint="Anyone with this link can also join, add expenses and change the ones you didn't pay. Their expenses count in your spending straight away."
+                    hint="Anyone with this link can also join, add expenses, change the ones you didn't pay and record payments. Their expenses count in your spending straight away; payments to or from you wait for your confirmation."
                     token={trip.editToken}
                     busy={update.isPending}
                     onToggle={(editable) => update.mutate({ id: trip.id, patch: { editable } })}
@@ -611,6 +649,7 @@ const makeStyles = (colors: Colors) =>
         },
         person: { minWidth: 140, minHeight: 32, paddingVertical: 4, alignSelf: "flex-start" },
         date: { justifyContent: "center" },
+        amount: { width: 84, minHeight: 32, paddingVertical: 4, textAlign: "right", fontSize: 13 },
         dateText: { fontFamily: fonts.regular, fontSize: 15, color: colors.text },
         line: { flexDirection: "row", alignItems: "center", gap: 10 },
         lineText: { flex: 1, minWidth: 0, fontFamily: fonts.regular, fontSize: 13, color: colors.text },

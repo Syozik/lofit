@@ -123,7 +123,7 @@ function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
                             </button>
                         </div>
                     )}
-                    <ActiveTab key={`${currency}-${hidden}`} />
+                    <ActiveTab key={currency} />
                     {!desktop && (
                         <div className="tabs">
                             {Object.entries(TABS).map(([name, tab]) => (

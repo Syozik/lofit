@@ -1,6 +1,6 @@
 import { addCents, balanceChanges, negateCents } from "@lofit/domain";
 import type { BalanceChange } from "@lofit/domain";
-import { newTransactionSchema } from "@lofit/domain/schemas";
+import { newTransactionSchema, transactionImportSchema } from "@lofit/domain/schemas";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
@@ -89,6 +89,32 @@ export function transactionsRoute(store: Store) {
             await store.save("transactions", "accounts");
 
             return c.json(toTransaction(created), 201);
+        })
+        .post("/import", async (c) => {
+            const parsed = await readJson(c, transactionImportSchema);
+            if (!parsed.success) return invalidBody(c, parsed.error.issues);
+            const { entries, keepBalances } = parsed.data;
+
+            for (const entry of entries) {
+                if (entry.currency && entry.currency !== store.settings.currency) {
+                    throw new HTTPException(422, { message: "Other currencies need an account" });
+                }
+                checkReferences(data, entry, balanceChanges(entry));
+            }
+
+            const before = data.accounts;
+            const taken = new Set(data.transactions.map((stored) => stored.id));
+            let added = 0;
+            for (const entry of entries) {
+                if (entry.id && taken.has(entry.id)) continue;
+                data.transactions.push({ id: entry.id ?? newId(), ...fields(entry), createdAt: new Date().toISOString() });
+                apply(data, balanceChanges(entry), false);
+                added += 1;
+            }
+            if (keepBalances) data.accounts = before;
+            await store.save("transactions", "accounts");
+
+            return c.json({ added }, 201);
         })
         .patch("/:id", async (c) => {
             const id = idParam(c, "id", "No such transaction");

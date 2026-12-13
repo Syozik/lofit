@@ -1204,6 +1204,58 @@
     margin-left: 0;
 }
 
+.statement-keep {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.statement-keep input {
+    margin-top: 3px;
+}
+
+.statement-keep .sheet-hint {
+    display: block;
+}
+
+.statement-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+}
+
+.statement-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 44vh;
+    overflow-y: auto;
+    border-top: 1px solid var(--color-divider);
+    border-bottom: 1px solid var(--color-divider);
+}
+
+.statement-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(96px, 30%) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 2px;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-text) 7%, transparent);
+}
+
+.statement-row.skipped > :not(input) {
+    opacity: 0.45;
+}
+
+.statement-tag {
+    min-width: 0;
+    min-height: 0;
+    padding: 4px 6px;
+    font-size: 12px;
+}
+
 .import-warning {
     align-self: flex-start;
     margin-top: -8px;
@@ -3377,11 +3429,20 @@
     overflow-y: auto;
 }
 
-.shared-trip-me {
+.shared-trip-actions {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.trip-amount-input {
+    flex: none;
+    width: 84px;
+    min-height: 0;
+    padding: 2px 6px;
+    font-size: 12px;
+    text-align: right;
 }
 
 .shared-trip-page {

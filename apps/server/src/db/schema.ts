@@ -511,6 +511,8 @@ export const tripPayments = pgTable(
             .references(() => tripMembers.id),
         amount: money("amount").notNull(),
         accountId: uuid("account_id"),
+        confirmed: boolean("confirmed").notNull().default(true),
+        addedBy: uuid("added_by").references(() => tripMembers.id),
         occurredAt: instant("occurred_at").notNull(),
         createdAt: instant("created_at").notNull().defaultNow(),
     },

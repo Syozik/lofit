@@ -60,6 +60,7 @@ import { pickDay } from "./RangePicker";
 import { Dropdown, Select } from "./Select";
 import { pickFile, ScreenshotImportView, skippedText } from "./ScreenshotImport";
 import { Sheet, SheetActions } from "./Sheet";
+import { StatementImport } from "./StatementImport";
 import { useOnline } from "../connectivity";
 import { today, toInstant } from "../days";
 import { TripSheet } from "./TripSheet";
@@ -228,6 +229,7 @@ function EntryForm({ entry, kind, onClose }: Props) {
     const readingHoldings = useImportHoldings();
     const sell = useSellHolding();
     const [shot, setShot] = useState<Screenshot | null>(null);
+    const [statement, setStatement] = useState<string | null>(null);
     const [forHoldings, setForHoldings] = useState(false);
     const [queue, setQueue] = useState<Queue | null>(null);
     const [trades, setTrades] = useState<Trades | null>(null);
@@ -451,10 +453,14 @@ function EntryForm({ entry, kind, onClose }: Props) {
 
     async function startImport() {
         try {
-            const picked = await pickFile();
+            const picked = await pickFile(guest);
             if (!picked) return;
-            if ("unsupported" in picked) {
-                show("Use a PNG, JPEG or PDF");
+            if ("unsupported" in picked || ("statement" in picked && isHolding)) {
+                show(guest ? "Use a CSV or CAMT file" : isHolding ? "Use a PNG, JPEG or PDF" : "Use a PNG, JPEG, PDF or CSV");
+                return;
+            }
+            if ("statement" in picked) {
+                setStatement(picked.statement);
                 return;
             }
             if ("tooLarge" in picked) {
@@ -583,6 +589,25 @@ function EntryForm({ entry, kind, onClose }: Props) {
         saveTransaction(value);
     }
 
+    if (statement !== null) {
+        return (
+            <Sheet title="From statement" onClose={onClose}>
+                <StatementImport
+                    text={statement}
+                    accounts={allAccounts}
+                    history={history ?? []}
+                    tags={tags ?? []}
+                    account={from}
+                    onBack={() => setStatement(null)}
+                    onSaved={(message) => {
+                        show(message);
+                        onClose();
+                    }}
+                />
+            </Sheet>
+        );
+    }
+
     if (shot) {
         const statement = shot.mediaType === "application/pdf";
         return (
@@ -637,10 +662,10 @@ function EntryForm({ entry, kind, onClose }: Props) {
                         value={mode}
                         onChange={changeMode}
                     />
-                    {!editing && !queue && !guest && (
+                    {!editing && !queue && (
                         <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel="From screenshot or statement"
+                            accessibilityLabel={guest ? "From a CSV statement" : "From screenshot, statement or CSV"}
                             hitSlop={8}
                             onPress={() => void startImport()}
                             style={styles.screenshot}

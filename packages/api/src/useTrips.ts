@@ -1,9 +1,12 @@
 import type { SharedTrip, Trip } from "@lofit/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+    addSharedPayment,
     addTrip,
     addTripMember,
     addTripPayment,
+    confirmTripPayment,
+    deleteSharedPayment,
     deleteTrip,
     deleteTripExpense,
     deleteSharedExpense,
@@ -23,7 +26,10 @@ export function useTrips(enabled = true) {
 }
 
 export function useSharedTrip(token: string) {
-    return useQuery<SharedTrip>({ queryKey: ["shared-trip", token], queryFn: () => fetchSharedTrip(token), retry: false });
+    return useQuery<SharedTrip>({ queryKey: ["shared-trip", token], queryFn: () => fetchSharedTrip(token),
+        retry: false,
+        refetchInterval: 30_000,
+    });
 }
 
 function useTripChange<Input, Output>(mutationFn: (input: Input) => Promise<Output>) {
@@ -52,6 +58,7 @@ export const useSaveTripExpense = () => useTripChange(saveTripExpense);
 export const useDeleteTripExpense = () => useTripChange(deleteTripExpense);
 export const useAddTripPayment = () => useTripChange(addTripPayment);
 export const useDeleteTripPayment = () => useTripChange(deleteTripPayment);
+export const useConfirmTripPayment = () => useTripChange(confirmTripPayment);
 
 function useSharedChange<Input extends { token: string }, Output>(
     mutationFn: (input: Input) => Promise<Output>,
@@ -67,3 +74,5 @@ function useSharedChange<Input extends { token: string }, Output>(
 export const useJoinSharedTrip = () => useSharedChange(joinSharedTrip, (joined) => joined.trip);
 export const useSaveSharedExpense = () => useSharedChange(saveSharedExpense, (trip) => trip);
 export const useDeleteSharedExpense = () => useSharedChange(deleteSharedExpense, (trip) => trip);
+export const useAddSharedPayment = () => useSharedChange(addSharedPayment, (trip) => trip);
+export const useDeleteSharedPayment = () => useSharedChange(deleteSharedPayment, (trip) => trip);

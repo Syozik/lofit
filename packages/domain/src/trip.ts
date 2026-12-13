@@ -27,6 +27,8 @@ export interface TripPayment {
     amount: Cents;
     occurredAt: string;
     accountId?: string;
+    pending?: boolean;
+    addedBy?: string;
 }
 
 export interface Trip {

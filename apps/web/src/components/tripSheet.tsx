@@ -3,6 +3,7 @@ import {
     useAddTrip,
     useAddTripMember,
     useAddTripPayment,
+    useConfirmTripPayment,
     useDeleteTrip,
     useDeleteTripExpense,
     useDeleteTripPayment,
@@ -357,21 +358,29 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
     const accounts = (useAccounts().data ?? []).filter((account) => !account.tripId);
     const pay = useAddTripPayment();
     const undo = useDeleteTripPayment();
+    const confirm = useConfirmTripPayment();
     const [accountId, setAccountId] = useState("");
+    const [amounts, setAmounts] = useState<Record<string, string>>({});
     const self = trip.members.find((member) => member.self)?.id;
     const account = accountId || accounts[0]?.id || "";
-    const involved = plan.some((step) => step.from === self || step.to === self);
+    const involved =
+        plan.some((step) => step.from === self || step.to === self) || trip.payments.some((payment) => payment.pending);
     const settled = trip.settledAt !== undefined;
-    const error = pay.error ?? undo.error;
+    const error = pay.error ?? undo.error ?? confirm.error;
+    const keyOf = (step: TripTransfer) => `${step.from}-${step.to}`;
+    const amountOf = (step: TripTransfer) => amounts[keyOf(step)] ?? (step.amount / 100).toFixed(2);
 
     function markPaid(step: TripTransfer) {
         const mine = step.from === self || step.to === self;
+        const value = parsePositive(amountOf(step));
+        if (value === undefined) return;
+        setAmounts({});
         pay.mutate({
             id: trip.id,
             draft: {
                 from: step.from,
                 to: step.to,
-                amount: step.amount,
+                amount: euros(value),
                 ...(mine ? { accountId: account } : {}),
                 occurredAt: new Date().toISOString(),
             },
@@ -397,15 +406,30 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                 </label>
             )}
             {plan.map((step) => (
-                <div key={`${step.from}-${step.to}`} className="acct-line">
+                <div key={keyOf(step)} className="acct-line">
                     <span>
                         {nameOf(trip.members, step.from)} → {nameOf(trip.members, step.to, "you")}
                     </span>
-                    <span className="acct-line-value">{formatMoney(step.amount, trip.currency)}</span>
+                    {settled ? (
+                        <span className="acct-line-value">{formatMoney(step.amount, trip.currency)}</span>
+                    ) : (
+                        <input
+                            autoComplete="off"
+                            className="input trip-amount-input"
+                            inputMode="decimal"
+                            aria-label={`Amount ${nameOf(trip.members, step.from)} paid`}
+                            value={amountOf(step)}
+                            onChange={(event) => setAmounts({ ...amounts, [keyOf(step)]: event.target.value })}
+                        />
+                    )}
                     {!settled && (
                         <button
                             className="btn btn-ghost trip-inline"
-                            disabled={pay.isPending || ((step.from === self || step.to === self) && !account)}
+                            disabled={
+                                pay.isPending ||
+                                parsePositive(amountOf(step)) === undefined ||
+                                ((step.from === self || step.to === self) && !account)
+                            }
                             onClick={() => markPaid(step)}
                         >
                             Mark paid
@@ -418,15 +442,26 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                     <span>
                         {nameOf(trip.members, payment.from)} paid {nameOf(trip.members, payment.to, "you")} ·{" "}
                         {dayFormat.format(new Date(payment.occurredAt))}
+                        {payment.pending &&
+                            ` · ${payment.addedBy ? `${nameOf(trip.members, payment.addedBy)} says so` : "unconfirmed"}`}
                     </span>
                     <span className="acct-line-value">{formatMoney(payment.amount, trip.currency)}</span>
+                    {!settled && payment.pending && (
+                        <button
+                            className="btn btn-ghost trip-inline"
+                            disabled={confirm.isPending || !account}
+                            onClick={() => confirm.mutate({ id: trip.id, paymentId: payment.id, accountId: account })}
+                        >
+                            Confirm
+                        </button>
+                    )}
                     {!settled && (
                         <button
                             className="btn btn-ghost trip-inline"
                             disabled={undo.isPending}
                             onClick={() => undo.mutate({ id: trip.id, paymentId: payment.id })}
                         >
-                            Undo
+                            {payment.pending ? "Reject" : "Undo"}
                         </button>
                     )}
                 </div>
@@ -614,9 +649,8 @@ export function TripSheet({ tripId, onClose }: Props) {
                             <span>{member.self ? `${member.name} (you)` : member.name}</span>
                             <span className="recent-meta">spent {formatMoney(memberSpend(trip, member.id), trip.currency)}</span>
                             <span className={`acct-line-value ${balance < 0 ? "negative" : ""}`}>
-                                {balance === 0
-                                    ? "square"
-                                    : `${balance > 0 ? "gets back" : "owes"} ${formatMoney(Math.abs(balance) as Cents, trip.currency)}`}
+                                {balance !== 0 &&
+                                    `${balance > 0 ? "gets back" : "owes"} ${formatMoney(Math.abs(balance) as Cents, trip.currency)}`}
                             </span>
                         </div>
                     );
@@ -669,7 +703,7 @@ export function TripSheet({ tripId, onClose }: Props) {
                     />
                     <ShareLink
                         create="Create a link friends can edit"
-                        hint="Anyone with this link can also join, add expenses and change the ones you didn't pay. Their expenses count in your spending straight away."
+                        hint="Anyone with this link can also join, add expenses, change the ones you didn't pay and record payments. Their expenses count in your spending straight away; payments to or from you wait for your confirmation."
                         token={trip.editToken}
                         busy={update.isPending}
                         onToggle={(editable) => update.mutate({ id: trip.id, patch: { editable } })}

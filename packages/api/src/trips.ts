@@ -20,6 +20,8 @@ export type TripExpenseDraft = {
 
 export type TripPaymentDraft = { from: string; to: string; amount: number; accountId?: string; occurredAt: string };
 
+export type SharedPaymentDraft = { from: string; to: string; amount: number; occurredAt: string; by: string };
+
 type Reply = { ok: boolean; status: number; headers: Headers; text(): Promise<string>; json(): Promise<unknown> };
 
 async function tripFrom(response: Reply): Promise<Trip> {
@@ -81,6 +83,15 @@ export async function deleteTripPayment(change: { id: string; paymentId: string 
     );
 }
 
+export async function confirmTripPayment(change: { id: string; paymentId: string; accountId: string }): Promise<Trip> {
+    return tripFrom(
+        await api().trips[":id"].payments[":itemId"].confirm.$post({
+            param: { id: change.id, itemId: change.paymentId },
+            json: { accountId: change.accountId },
+        }),
+    );
+}
+
 async function sharedFrom(response: Reply): Promise<SharedTrip> {
     if (!response.ok) throw await apiError(response);
     return (await response.json()) as SharedTrip;
@@ -112,6 +123,20 @@ export async function deleteSharedExpense(change: { token: string; expenseId: st
     return sharedFrom(
         await api()["shared-trips"][":token"].expenses[":itemId"].$delete({
             param: { token: change.token, itemId: change.expenseId },
+        }),
+    );
+}
+
+export async function addSharedPayment(change: { token: string; draft: SharedPaymentDraft }): Promise<SharedTrip> {
+    return sharedFrom(
+        await api()["shared-trips"][":token"].payments.$post({ param: { token: change.token }, json: change.draft }),
+    );
+}
+
+export async function deleteSharedPayment(change: { token: string; paymentId: string }): Promise<SharedTrip> {
+    return sharedFrom(
+        await api()["shared-trips"][":token"].payments[":itemId"].$delete({
+            param: { token: change.token, itemId: change.paymentId },
         }),
     );
 }

@@ -1,4 +1,11 @@
-import { useDeleteSharedExpense, useJoinSharedTrip, useSaveSharedExpense, useSharedTrip } from "@lofit/api";
+import {
+    useAddSharedPayment,
+    useDeleteSharedExpense,
+    useDeleteSharedPayment,
+    useJoinSharedTrip,
+    useSaveSharedExpense,
+    useSharedTrip,
+} from "@lofit/api";
 import {
     CURRENCIES,
     currencyLabel,
@@ -10,8 +17,8 @@ import {
     tripBalances,
     tripTotal,
 } from "@lofit/domain";
-import type { Cents, Currency, SharedTrip as Shared, TripExpense } from "@lofit/domain";
-import { parsePositive } from "@lofit/view";
+import type { Cents, Currency, SharedTrip as Shared, TripExpense, TripTransfer } from "@lofit/domain";
+import { dayFormat, parsePositive } from "@lofit/view";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Sheet } from "./sheet";
@@ -204,6 +211,110 @@ function ExpenseForm({ token, trip, me, expense, onDone }: FormProps) {
     );
 }
 
+type PaymentProps = {
+    token: string;
+    trip: Shared;
+    me: string;
+    direction: "paid" | "received";
+    plan: readonly TripTransfer[];
+    onDone: () => void;
+};
+
+function PaymentForm({ token, trip, me, direction, plan, onDone }: PaymentProps) {
+    const pay = useAddSharedPayment();
+    const others = trip.members.filter((member) => member.id !== me);
+    const owner = trip.members.find((member) => member.self);
+    const debts = plan.filter((step) => (direction === "paid" ? step.from === me : step.to === me));
+    const debtWith = (id: string) => debts.find((step) => (direction === "paid" ? step.to : step.from) === id);
+
+    const [other, setOther] = useState(others.find((member) => debtWith(member.id))?.id ?? others[0]?.id ?? "");
+    const [typed, setTyped] = useState<string | undefined>(undefined);
+    const [day, setDay] = useState(today());
+
+    const debt = debtWith(other);
+    const amount = typed ?? (debt ? (debt.amount / 100).toFixed(2) : "");
+    const value = parsePositive(amount);
+    const blocked = pay.isPending || value === undefined || !other;
+
+    function submit() {
+        if (blocked || value === undefined) return;
+        pay.mutate(
+            {
+                token,
+                draft: {
+                    from: direction === "paid" ? me : other,
+                    to: direction === "paid" ? other : me,
+                    amount: euros(value),
+                    occurredAt: `${day}T${new Date().toISOString().slice(11)}`,
+                    by: me,
+                },
+            },
+            { onSuccess: onDone },
+        );
+    }
+
+    return (
+        <Sheet label="Payment" onClose={onDone}>
+            <div className="sheet-head">
+                <h4 className="sheet-title">{direction === "paid" ? "I paid someone" : "Someone paid me"}</h4>
+                <span className="sheet-note">{trip.name}</span>
+            </div>
+            <div className="sheet-amount">
+                <span className="sheet-currency">{currencySymbol(trip.currency)}</span>
+                <input
+                    autoComplete="off"
+                    className="sheet-amount-input"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    aria-label="Amount"
+                    autoFocus
+                    value={amount}
+                    onChange={(event) => setTyped(event.target.value)}
+                />
+            </div>
+            <div className="sheet-fields">
+                <div className="sheet-pair">
+                    <label className="field">
+                        <span>{direction === "paid" ? "Paid to" : "Paid by"}</span>
+                        <select className="input" value={other} onChange={(event) => setOther(event.target.value)}>
+                            {others.map((member) => (
+                                <option key={member.id} value={member.id}>
+                                    {member.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="field">
+                        <span>When</span>
+                        <input
+                            autoComplete="off"
+                            className="input"
+                            type="date"
+                            max={today()}
+                            value={day}
+                            onChange={(event) => setDay(event.target.value)}
+                        />
+                    </label>
+                </div>
+                {owner && other === owner.id && (
+                    <span className="sheet-hint">
+                        This counts straight away and shows as awaiting confirmation until {owner.name} confirms it.
+                    </span>
+                )}
+                {pay.isError && <span className="gate-error">{pay.error.message}</span>}
+                <div className="sheet-actions">
+                    <button className="btn btn-secondary" onClick={onDone}>
+                        Cancel
+                    </button>
+                    <button className="btn btn-primary sheet-save" disabled={blocked} onClick={submit}>
+                        {pay.isPending ? "Saving…" : value ? "Save payment" : "Enter an amount"}
+                    </button>
+                </div>
+            </div>
+        </Sheet>
+    );
+}
+
 function Join({ token, trip, onJoined }: { token: string; trip: Shared; onJoined: (memberId: string) => void }) {
     const join = useJoinSharedTrip();
     const [name, setName] = useState("");
@@ -250,6 +361,8 @@ export function SharedTrip({ token }: { token: string }) {
     const { data, isPending, isError } = useSharedTrip(token);
     const [claimed, setClaimed] = useState(() => remembered(token));
     const [editing, setEditing] = useState<TripExpense | "new" | null>(null);
+    const [paying, setPaying] = useState<"paid" | "received" | null>(null);
+    const undo = useDeleteSharedPayment();
 
     if (isPending) return <main className="gate" />;
     if (isError) {
@@ -272,6 +385,10 @@ export function SharedTrip({ token }: { token: string }) {
     const plan = settlePlan(balances);
     const name = (id: string) => trip.members.find((member) => member.id === id)?.name ?? "Someone";
     const open = data.canEdit && !data.settledAt;
+    const mine = plan.filter((step) => step.from === me?.id || step.to === me?.id);
+    const others = plan.filter((step) => !mine.includes(step));
+    const called = (id: string, own: string) => (id === me?.id ? own : name(id));
+    const involves = (payment: { from: string; to: string }) => payment.from === owner?.id || payment.to === owner?.id;
 
     function claim(memberId: string | null) {
         remember(token, memberId);
@@ -291,31 +408,78 @@ export function SharedTrip({ token }: { token: string }) {
                     {open && !me && <Join token={token} trip={data} onJoined={claim} />}
 
                     {open && me && (
-                        <div className="shared-trip-me">
-                            <span className="gate-note">
+                        <div className="section panel">
+                            <span className="kicker accent">
                                 You are {me.name}
                                 <button className="btn btn-ghost trip-inline" onClick={() => claim(null)}>
                                     Not you?
                                 </button>
                             </span>
-                            <button className="btn btn-primary" onClick={() => setEditing("new")}>
-                                Add expense
-                            </button>
+                            {mine.length === 0 && <span className="recent-empty">You're all square</span>}
+                            {mine.map((step) => (
+                                <div key={`${step.from}-${step.to}`} className="acct-line">
+                                    <span>
+                                        {step.from === me.id ? `You owe ${name(step.to)}` : `${name(step.from)} owes you`}
+                                    </span>
+                                    <span className={`acct-line-value ${step.from === me.id ? "negative" : ""}`}>
+                                        {formatMoney(step.amount, trip.currency)}
+                                    </span>
+                                </div>
+                            ))}
+                            <div className="shared-trip-actions">
+                                <button className="btn btn-primary" onClick={() => setEditing("new")}>
+                                    I paid for something
+                                </button>
+                                <button className="btn btn-secondary" onClick={() => setPaying("paid")}>
+                                    I paid someone
+                                </button>
+                                <button className="btn btn-secondary" onClick={() => setPaying("received")}>
+                                    Someone paid me
+                                </button>
+                            </div>
                         </div>
                     )}
 
-                    <div className="section panel">
-                        <span className="kicker">Who pays whom</span>
-                        {plan.length === 0 && <span className="recent-empty">Everyone is square</span>}
-                        {plan.map((step) => (
-                            <div key={`${step.from}-${step.to}`} className="acct-line">
-                                <span>
-                                    {name(step.from)} → {name(step.to)}
-                                </span>
-                                <span className="acct-line-value">{formatMoney(step.amount, trip.currency)}</span>
-                            </div>
-                        ))}
-                    </div>
+                    {(open && me ? others.length > 0 : true) && (
+                        <div className="section panel">
+                            <span className="kicker">{open && me ? "Between the others" : "Who pays whom"}</span>
+                            {plan.length === 0 && <span className="recent-empty">Everyone is square</span>}
+                            {(open && me ? others : plan).map((step) => (
+                                <div key={`${step.from}-${step.to}`} className="acct-line">
+                                    <span>
+                                        {name(step.from)} → {name(step.to)}
+                                    </span>
+                                    <span className="acct-line-value">{formatMoney(step.amount, trip.currency)}</span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {trip.payments.length > 0 && (
+                        <div className="section panel">
+                            <span className="kicker">Payments</span>
+                            {[...trip.payments].reverse().map((payment) => (
+                                <div key={payment.id} className="acct-line trip-paid">
+                                    <span>
+                                        {called(payment.from, "You")} paid {called(payment.to, "you")} ·{" "}
+                                        {dayFormat.format(new Date(payment.occurredAt))}
+                                        {payment.pending && owner && ` · awaiting ${owner.name}`}
+                                    </span>
+                                    <span className="acct-line-value">{formatMoney(payment.amount, trip.currency)}</span>
+                                    {open && me && payment.addedBy && (payment.pending || !involves(payment)) && (
+                                        <button
+                                            className="btn btn-ghost trip-inline"
+                                            disabled={undo.isPending}
+                                            onClick={() => undo.mutate({ token, paymentId: payment.id })}
+                                        >
+                                            Undo
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                            {undo.isError && <span className="gate-error">{undo.error.message}</span>}
+                        </div>
+                    )}
 
                     <div className="section panel">
                         <span className="kicker">People</span>
@@ -328,9 +492,8 @@ export function SharedTrip({ token }: { token: string }) {
                                         spent {formatMoney(memberSpend(trip, member.id), trip.currency)}
                                     </span>
                                     <span className={`acct-line-value ${balance < 0 ? "negative" : ""}`}>
-                                        {balance === 0
-                                            ? "square"
-                                            : `${balance > 0 ? "gets back" : "owes"} ${formatMoney(Math.abs(balance) as Cents, trip.currency)}`}
+                                        {balance !== 0 &&
+                                            `${balance > 0 ? "gets back" : "owes"} ${formatMoney(Math.abs(balance) as Cents, trip.currency)}`}
                                     </span>
                                 </div>
                             );
@@ -360,6 +523,16 @@ export function SharedTrip({ token }: { token: string }) {
                     me={me.id}
                     expense={editing === "new" ? undefined : editing}
                     onDone={() => setEditing(null)}
+                />
+            )}
+            {paying && me && (
+                <PaymentForm
+                    token={token}
+                    trip={data}
+                    me={me.id}
+                    direction={paying}
+                    plan={plan}
+                    onDone={() => setPaying(null)}
                 />
             )}
         </main>

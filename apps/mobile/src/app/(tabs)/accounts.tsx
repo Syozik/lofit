@@ -46,6 +46,7 @@ import { useOnline } from "../../connectivity";
 import { useGuest } from "../../mode";
 import type { Colors } from "../../theme";
 import { fonts, radius, space, useStyles, useTheme } from "../../theme";
+import { useAmountsHidden } from "../../privacy";
 
 type AccountCardProps = {
     account: Account;
@@ -191,6 +192,7 @@ const HoldingRow = memo(function HoldingRow({
     holding: Holding;
     onOpen: (holding: Holding) => void;
 }) {
+    useAmountsHidden();
     const styles = useStyles(makeStyles);
     const gain = holding.cost > 0 ? gainLabel(holding) : undefined;
 
@@ -220,6 +222,7 @@ const HoldingRow = memo(function HoldingRow({
 });
 
 export default function AccountsScreen() {
+    useAmountsHidden();
     const { colors } = useTheme();
     const styles = useStyles(makeStyles);
     const text = useStyles(makeText);

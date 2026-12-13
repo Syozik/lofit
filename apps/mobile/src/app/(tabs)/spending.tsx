@@ -35,6 +35,7 @@ import { useOpenEntry } from "../../context/entry";
 import { useRemoveTransaction } from "../../hooks/useRemoveTransaction";
 import type { Colors } from "../../theme";
 import { fonts, space, useStyles, useTheme } from "../../theme";
+import { useAmountsHidden } from "../../privacy";
 
 const periodFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
@@ -48,6 +49,7 @@ function currentPeriod(): string {
 }
 
 export default function SpendingScreen() {
+    useAmountsHidden();
     const { colors } = useTheme();
     const styles = useStyles(makeStyles);
     const text = useStyles(makeText);

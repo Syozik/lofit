@@ -17,8 +17,10 @@ export {
     addTransaction,
     deleteTransaction,
     fetchTransactions,
+    importTransactions,
     updateTransaction,
 } from "./transactions";
+export { useImportTransactions } from "./useImportTransactions";
 export { useTransactions } from "./useTransactions";
 export { useAddTransaction } from "./useAddTransaction";
 export { useDeleteTransaction } from "./useDeleteTransaction";
@@ -65,11 +67,14 @@ export type { NetWorthTrendState, TrendPoint, TrendSelection } from "./useNetWor
 export { INITIAL_TREND, useNetWorthTrend } from "./useNetWorthTrend";
 export { useAddRecurring, useRecurring, useRemoveRecurring, useUpdateRecurring } from "./useRecurring";
 export { useRecurringBuys, useRemoveRecurringBuy, useUpdateRecurringBuy } from "./useRecurringBuys";
-export type { SharedExpenseDraft, TripDraft, TripExpenseDraft, TripPatch, TripPaymentDraft } from "./trips";
+export type { SharedExpenseDraft, SharedPaymentDraft, TripDraft, TripExpenseDraft, TripPatch, TripPaymentDraft } from "./trips";
 export {
+    useAddSharedPayment,
     useAddTrip,
     useAddTripMember,
     useAddTripPayment,
+    useConfirmTripPayment,
+    useDeleteSharedPayment,
     useDeleteTrip,
     useDeleteTripExpense,
     useDeleteSharedExpense,

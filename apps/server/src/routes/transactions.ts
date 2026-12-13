@@ -1,6 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { negateCents } from "@lofit/domain";
-import { newTransactionSchema } from "@lofit/domain/schemas";
+import { newTransactionSchema, transactionImportSchema } from "@lofit/domain/schemas";
 import { z } from "zod";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -12,6 +12,7 @@ import { viewFor } from "../db/view";
 import { accounts, transactions, transactionTags } from "../db/schema";
 import { invalidBody } from "../http";
 import { booked, checkTags, currenciesOf, listTransactions, moves, record } from "../ledger";
+import type { Booked } from "../ledger";
 
 export const transactionsRoute = new Hono<AuthEnv>()
     .get("/", async (c) => {
@@ -45,6 +46,55 @@ export const transactionsRoute = new Hono<AuthEnv>()
 
             const view = await viewFor(userId, c.var.currency);
             return c.json(toTransaction(result.row, entry.tagIds, entry.bookedIn, view), result.created ? 201 : 200);
+        },
+    )
+    .post(
+        "/import",
+        zValidator("json", transactionImportSchema, (result, c) => {
+            if (!result.success) return invalidBody(c, result.error.issues);
+        }),
+        async (c) => {
+            const userId = c.var.userId;
+            const { entries, keepBalances } = c.req.valid("json");
+            const owned = await currenciesOf(userId);
+
+            const ready: Booked[] = [];
+            for (const entry of entries) ready.push(await booked(entry, owned, c.var.currency));
+
+            const added = await db.transaction(async (tx) => {
+                const touched = [...new Set(ready.flatMap((entry) => [entry.accountId, ...(entry.toAccountId ? [entry.toAccountId] : [])]))];
+                const before = await tx
+                    .select({ id: accounts.id, balance: accounts.balance })
+                    .from(accounts)
+                    .where(and(eq(accounts.userId, userId), inArray(accounts.id, touched)))
+                    .for("update");
+
+                const ids = ready.flatMap((entry) => (entry.id ? [entry.id] : []));
+                const existing =
+                    ids.length > 0
+                        ? await tx.select({ id: transactions.id }).from(transactions).where(inArray(transactions.id, ids))
+                        : [];
+                const taken = new Set(existing.map((row) => row.id));
+
+                let count = 0;
+                for (const entry of ready) {
+                    if (entry.id && taken.has(entry.id)) continue;
+                    await record(tx, userId, entry);
+                    count += 1;
+                }
+
+                if (keepBalances) {
+                    for (const account of before) {
+                        await tx
+                            .update(accounts)
+                            .set({ balance: account.balance })
+                            .where(and(eq(accounts.id, account.id), eq(accounts.userId, userId)));
+                    }
+                }
+                return count;
+            });
+
+            return c.json({ added }, 201);
         },
     )
     .patch(
