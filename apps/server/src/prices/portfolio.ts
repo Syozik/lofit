@@ -39,7 +39,7 @@ async function heldIn(userId: string, groupId?: string): Promise<Held[]> {
         );
 }
 
-function daysFrom(first: string, last: string): string[] {
+export function daysFrom(first: string, last: string): string[] {
     const days: string[] = [];
     for (let at = Date.parse(first); at <= Date.parse(last); at += DAY_MS) {
         days.push(new Date(at).toISOString().slice(0, 10));
@@ -47,7 +47,7 @@ function daysFrom(first: string, last: string): string[] {
     return days;
 }
 
-function forwardFill<T extends { key: string | number; value: number }>(
+export function forwardFill<T extends { key: string | number; value: number }>(
     rows: readonly T[],
     keys: readonly (string | number)[],
     fallback: number,
@@ -64,7 +64,7 @@ function forwardFill<T extends { key: string | number; value: number }>(
     });
 }
 
-async function dailyPerEuro(currency: string, days: readonly string[]): Promise<number[] | undefined> {
+export async function dailyPerEuro(currency: string, days: readonly string[]): Promise<number[] | undefined> {
     if (currency === EURO) return days.map(() => 1);
 
     const rates = await db

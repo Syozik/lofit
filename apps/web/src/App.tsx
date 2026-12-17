@@ -1,9 +1,9 @@
-import { signOut, useDisplayCurrency, useSession } from "@lofit/api";
+import { signOut, useDisplayCurrency, useHoldings, useSession } from "@lofit/api";
 import { isCurrency } from "@lofit/domain";
 import type { Currency } from "@lofit/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { ChartPie, Eye, EyeOff, LogOut, Plus, Receipt, Settings, WalletCards } from "lucide-react";
+import { ChartLine, ChartPie, Eye, EyeOff, LogOut, Plus, Receipt, Settings, WalletCards } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import "./App.css";
 import { EntrySheet } from "./components/entrySheet";
@@ -12,6 +12,7 @@ import { SignIn } from "./components/signIn";
 import { NetWorthTab } from "./components/netWorthTab";
 import { AccountsTab } from "./components/accountsTab";
 import { SpendingTab } from "./components/spendingTab";
+import { PortfolioTab } from "./components/portfolioTab";
 import { TabButton } from "./components/tabButton";
 import { Indicator } from "./components/indicator";
 import { SettingsSheet } from "./components/settingsSheet";
@@ -30,10 +31,15 @@ type Tab = {
     Component: React.FC;
 };
 
-const TABS: Record<TabName, Tab> = {
+const LEDGER_TABS = {
     netWorth: { label: "Net worth", Icon: ChartPie, Component: NetWorthTab },
     accounts: { label: "Accounts", Icon: WalletCards, Component: AccountsTab },
     spending: { label: "Spending", Icon: Receipt, Component: SpendingTab },
+} satisfies Partial<Record<TabName, Tab>>;
+
+const TABS: Record<TabName, Tab> = {
+    ...LEDGER_TABS,
+    portfolio: { label: "Portfolio", Icon: ChartLine, Component: PortfolioTab },
 };
 
 const TOAST_MS = 1000;
@@ -41,7 +47,10 @@ const TOAST_MS = 1000;
 function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
     const queryClient = useQueryClient();
     const currency = useDisplayCurrency(signedUpWith);
-    const [currentTab, setCurrentTab] = useState<TabName>("netWorth");
+    const [chosenTab, setCurrentTab] = useState<TabName>("netWorth");
+    const invested = (useHoldings().data?.length ?? 0) > 0;
+    const tabs: Partial<Record<TabName, Tab>> = invested ? TABS : LEDGER_TABS;
+    const currentTab = tabs[chosenTab] ? chosenTab : "netWorth";
     const [sheetOpen, setSheetOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [toast, setToast] = useState<{ message: string; action?: ToastAction } | null>(null);
@@ -87,7 +96,7 @@ function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
                 <main className="main-container">
                     {desktop ? (
                         <Sidebar
-                            items={TABS}
+                            items={tabs}
                             current={currentTab}
                             onSelect={setCurrentTab}
                             onAdd={() => setSheetOpen(true)}
@@ -126,7 +135,7 @@ function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
                     <ActiveTab key={currency} />
                     {!desktop && (
                         <div className="tabs">
-                            {Object.entries(TABS).map(([name, tab]) => (
+                            {Object.entries(tabs).map(([name, tab]) => (
                                 <TabButton
                                     key={name}
                                     title={tab.label}

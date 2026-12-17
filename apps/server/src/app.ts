@@ -12,6 +12,7 @@ import { connectionsRoute } from "./routes/connections";
 import { groupsRoute } from "./routes/groups";
 import { holdingsRoute } from "./routes/holdings";
 import { importsRoute } from "./routes/imports";
+import { insightsRoute } from "./routes/insights";
 import { portfolioRoute } from "./routes/portfolio";
 import { pricesRoute } from "./routes/prices";
 import { ratesRoute } from "./routes/rates";
@@ -39,6 +40,7 @@ const resources = new Hono<AuthEnv>()
     .route("/recurring-buys", recurringBuysRoute)
     .route("/prices", pricesRoute)
     .route("/imports", importsRoute)
+    .route("/insights", insightsRoute)
     .route("/trips", tripsRoute)
     .route("/connections", connectionsRoute);
 

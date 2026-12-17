@@ -11,6 +11,7 @@ export interface Quote {
     nativePrice: Cents;
     currency: string;
     at: Date;
+    previousClose?: Cents;
 }
 
 export type QuoteFetcher = (refs: readonly QuoteRef[]) => Promise<Map<string, Quote>>;
@@ -58,6 +59,7 @@ export async function refreshPrices(
             .set({
                 price,
                 nativePrice: quote.nativePrice,
+                previousClose: quote.previousClose ?? null,
                 currency: quote.currency,
                 pricedAt: quote.at,
             })

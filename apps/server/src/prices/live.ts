@@ -9,12 +9,13 @@ export const fetchLiveQuotes: QuoteFetcher = async (refs) => {
     const at = new Date();
 
     const ids = refs.flatMap((ref) => (ref.source === "coingecko" ? [ref.id] : []));
-    for (const [id, price] of await fetchCoingeckoPrices(ids)) {
+    for (const [id, coin] of await fetchCoingeckoPrices(ids)) {
         quotes.set(quoteKey({ source: "coingecko", id }), {
-            price,
-            nativePrice: price,
+            price: coin.price,
+            nativePrice: coin.price,
             currency: EURO,
             at,
+            ...(coin.previousClose ? { previousClose: coin.previousClose } : {}),
         });
     }
 
@@ -35,6 +36,7 @@ export const fetchLiveQuotes: QuoteFetcher = async (refs) => {
             nativePrice: quote.price,
             currency: quote.currency,
             at,
+            ...(quote.previousClose ? { previousClose: quote.previousClose } : {}),
         });
     }
 

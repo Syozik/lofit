@@ -6,6 +6,8 @@ import { ASSET_TYPES, TRANSACTION_KINDS } from "./types";
 import { TAG_KINDS } from "./tag";
 import { BUY_BASES, CADENCES } from "./recurring";
 import { MAX_IMPORT_ENTRIES } from "./statement";
+import { ANALYSIS_RANGES } from "./analysis";
+import { MAX_INSIGHT_SYMBOLS } from "./insight";
 
 const MAX_CENTS = 1e13;
 
@@ -307,3 +309,24 @@ export const sharedExpenseSchema = z.object({
     occurredAt: instantSchema,
     by: z.uuid(),
 });
+
+const analysisWindowShape = {
+    range: z.enum(ANALYSIS_RANGES),
+    from: daySchema.optional(),
+    to: daySchema.optional(),
+};
+
+function customHasDays(window: { range: string; from?: string | undefined; to?: string | undefined }): boolean {
+    return window.range !== "custom" || (window.from !== undefined && window.to !== undefined && window.from < window.to);
+}
+
+const CUSTOM_MESSAGE = "A custom range needs a from day before its to day";
+
+export const analysisWindowSchema = z.object(analysisWindowShape).refine(customHasDays, CUSTOM_MESSAGE);
+
+export const insightRequestSchema = z
+    .object({
+        ...analysisWindowShape,
+        symbols: z.array(z.string().trim().min(1).max(40)).min(1).max(MAX_INSIGHT_SYMBOLS),
+    })
+    .refine(customHasDays, CUSTOM_MESSAGE);

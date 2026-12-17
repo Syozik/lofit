@@ -3,6 +3,7 @@ import type { Holding } from "./holding";
 import { cents } from "./money";
 import type { Cents } from "./money";
 import type { Delta } from "./snapshot";
+import { ASSET_TYPE_LABELS } from "./types";
 
 export interface Share {
     key: string;
@@ -11,16 +12,32 @@ export interface Share {
     pct: number;
 }
 
-export function allocation(holdings: readonly Holding[], visible = 4): Share[] {
-    const bySymbol = new Map<string, number>();
+export const ALLOCATION_KEYS = ["holding", "type", "currency"] as const;
+
+export type AllocationKey = (typeof ALLOCATION_KEYS)[number];
+
+export const ALLOCATION_LABELS: Record<AllocationKey, string> = {
+    holding: "Holding",
+    type: "Type",
+    currency: "Currency",
+};
+
+function labelOf(holding: Holding, key: AllocationKey): string {
+    if (key === "type") return ASSET_TYPE_LABELS[holding.type];
+    return key === "currency" ? holding.currency : holding.symbol;
+}
+
+export function allocationBy(holdings: readonly Holding[], key: AllocationKey, visible = 4): Share[] {
+    const byLabel = new Map<string, number>();
     for (const holding of holdings) {
-        bySymbol.set(holding.symbol, (bySymbol.get(holding.symbol) ?? 0) + holdingValue(holding));
+        const label = labelOf(holding, key);
+        byLabel.set(label, (byLabel.get(label) ?? 0) + holdingValue(holding));
     }
 
-    const total = [...bySymbol.values()].reduce((sum, value) => sum + value, 0);
+    const total = [...byLabel.values()].reduce((sum, value) => sum + value, 0);
     const pct = (value: number) => (total === 0 ? 0 : (value / total) * 100);
-    const ranked = [...bySymbol]
-        .map(([symbol, value]) => ({ key: symbol, label: symbol, value: cents(value), pct: pct(value) }))
+    const ranked = [...byLabel]
+        .map(([label, value]) => ({ key: label, label, value: cents(value), pct: pct(value) }))
         .sort((one, other) => other.value - one.value);
 
     if (ranked.length <= visible + 1) return ranked;
@@ -30,6 +47,10 @@ export function allocation(holdings: readonly Holding[], visible = 4): Share[] {
         ...ranked.slice(0, visible),
         { key: "other", label: `${ranked.length - visible} more`, value: cents(rest), pct: pct(rest) },
     ];
+}
+
+export function allocation(holdings: readonly Holding[], visible = 4): Share[] {
+    return allocationBy(holdings, "holding", visible);
 }
 
 export interface HoldingGain {

@@ -1,6 +1,6 @@
 import { useTrades } from "@lofit/api";
-import { allocation, formatMoney, gainsBySymbol, portfolioGain } from "@lofit/domain";
-import type { Holding, HoldingGain } from "@lofit/domain";
+import { allocationBy, formatMoney, gainsBySymbol, portfolioGain } from "@lofit/domain";
+import type { AllocationKey, Holding, HoldingGain } from "@lofit/domain";
 import {
     dayFormat,
     rankColor,
@@ -25,10 +25,10 @@ const MODES = [
     { value: "buys", label: "Buys" },
 ] as const;
 
-function Allocation({ holdings }: { holdings: readonly Holding[] }) {
+export function Allocation({ holdings, by = "holding" }: { holdings: readonly Holding[]; by?: AllocationKey }) {
     const { tokenColor } = useTheme();
     const styles = useStyles(makeStyles);
-    const shares = allocation(holdings);
+    const shares = allocationBy(holdings, by);
 
     return (
         <>

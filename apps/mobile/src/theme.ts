@@ -131,6 +131,11 @@ export const darkColors: Colors = {
 
 export const palettes: Record<Scheme, Colors> = { light: lightColors, dark: darkColors };
 
+const seriesColors: Record<Scheme, readonly string[]> = {
+    light: ["#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"],
+    dark: ["#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef"],
+};
+
 export function useScheme(): Scheme {
     return useColorScheme() === "dark" ? "dark" : "light";
 }
@@ -142,6 +147,7 @@ export function useTheme() {
             scheme,
             colors: palettes[scheme],
             tokenColor: (token: ColorToken): string => tokens[scheme][token],
+            seriesColor: (slot: number): string => seriesColors[scheme][slot] ?? palettes[scheme].subtle,
         }),
         [scheme],
     );

@@ -6,7 +6,7 @@ const ENDPOINT = "https://query1.finance.yahoo.com/v8/finance/chart";
 type ChartResponse = {
     chart?: {
         result?: {
-            meta?: { regularMarketPrice?: number; currency?: string; gmtoffset?: number };
+            meta?: { regularMarketPrice?: number; chartPreviousClose?: number; currency?: string; gmtoffset?: number };
             timestamp?: number[];
             indicators?: { quote?: { close?: (number | null)[] }[] };
         }[];
@@ -33,13 +33,16 @@ async function fetchChart(symbol: string, query: string) {
 
 export async function fetchYahooPrice(
     symbol: string,
-): Promise<{ price: Cents; currency: string } | undefined> {
+): Promise<{ price: Cents; currency: string; previousClose?: Cents } | undefined> {
     const meta = (await fetchChart(symbol, "interval=1d&range=1d"))?.meta;
     if (typeof meta?.regularMarketPrice !== "number" || !meta.currency) return undefined;
 
     return {
         price: cents(Math.round(meta.regularMarketPrice * 100)),
         currency: meta.currency.toUpperCase(),
+        ...(typeof meta.chartPreviousClose === "number" && meta.chartPreviousClose > 0
+            ? { previousClose: cents(Math.round(meta.chartPreviousClose * 100)) }
+            : {}),
     };
 }
 

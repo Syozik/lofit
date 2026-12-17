@@ -61,9 +61,9 @@ type Context = {
 
 let client: Anthropic | undefined;
 
-export function anthropic(): Anthropic {
+export function anthropic(feature = "Importing"): Anthropic {
     if (!env.anthropicApiKey) {
-        throw new HTTPException(501, { message: "Importing is not configured" });
+        throw new HTTPException(501, { message: `${feature} is not configured` });
     }
     client ??= new Anthropic({ apiKey: env.anthropicApiKey });
     return client;

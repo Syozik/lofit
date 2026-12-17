@@ -10,7 +10,7 @@ type Item = {
 };
 
 type Props = {
-    items: Record<TabName, Item>;
+    items: Partial<Record<TabName, Item>>;
     current: TabName;
     onSelect: (tab: TabName) => void;
     onAdd: () => void;

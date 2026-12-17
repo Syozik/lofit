@@ -6,13 +6,24 @@ import {
     TRADE_SOURCES,
     TRANSACTION_KINDS,
 } from "@lofit/domain";
-import type { AccountChange, AccountDetail, Cadence, Cents, QuoteRef } from "@lofit/domain";
+import type {
+    AccountChange,
+    AccountDetail,
+    AnalysisRange,
+    Cadence,
+    Cents,
+    InsightConfidence,
+    InsightDriver,
+    InsightStatus,
+    QuoteRef,
+} from "@lofit/domain";
 import { sql } from "drizzle-orm";
 import {
     bigint,
     boolean,
     check,
     date,
+    doublePrecision,
     foreignKey,
     index,
     integer,
@@ -171,6 +182,7 @@ export const holdings = pgTable(
         quantity: numeric("quantity", { precision: 28, scale: 10, mode: "number" }).notNull(),
         price: money("price").notNull(),
         nativePrice: money("native_price"),
+        previousClose: money("previous_close"),
         currency: text("currency"),
         pricedAt: instant("priced_at"),
         quote: jsonb("quote").$type<QuoteRef>(),
@@ -209,6 +221,28 @@ export const holdingTrades = pgTable(
         index("holding_trades_holding_idx").on(t.holdingId, t.day.desc()),
         check("holding_trades_quantity_positive", sql`${t.quantity} > 0`),
     ],
+);
+
+export const insights = pgTable(
+    "insights",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        userId: owner(),
+        symbol: text("symbol").notNull(),
+        name: text("name").notNull(),
+        range: text("range").$type<AnalysisRange>().notNull(),
+        fromDay: date("from_day", { mode: "string" }).notNull(),
+        toDay: date("to_day", { mode: "string" }).notNull(),
+        movePct: doublePrecision("move_pct").notNull(),
+        currency: text("currency").notNull(),
+        status: text("status").$type<InsightStatus>().notNull(),
+        summary: text("summary"),
+        outlook: text("outlook"),
+        confidence: text("confidence").$type<InsightConfidence>(),
+        drivers: jsonb("drivers").$type<InsightDriver[]>().notNull().default([]),
+        requestedAt: instant("requested_at").notNull().defaultNow(),
+    },
+    (t) => [unique("insights_user_symbol_unique").on(t.userId, t.symbol)],
 );
 
 export const tags = pgTable(

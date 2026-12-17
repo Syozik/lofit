@@ -1,6 +1,6 @@
 import { useTrades } from "@lofit/api";
-import { allocation, formatMoney, gainsBySymbol, portfolioGain, withSymbol } from "@lofit/domain";
-import type { Cents, Delta, Holding, HoldingGain } from "@lofit/domain";
+import { allocationBy, formatMoney, gainsBySymbol, portfolioGain, withSymbol } from "@lofit/domain";
+import type { AllocationKey, Cents, Delta, Holding, HoldingGain } from "@lofit/domain";
 import { useState } from "react";
 import { dayFormat, rankColor, tradeGainLabel, tradeNote, tradeUnits, wholeAmount } from "@lofit/view";
 import { cssColor } from "../helpers/palette";
@@ -28,8 +28,8 @@ function GainSummary({ gain }: { gain: Delta }) {
     );
 }
 
-function Allocation({ holdings }: { holdings: readonly Holding[] }) {
-    const shares = allocation(holdings);
+export function Allocation({ holdings, by = "holding" }: { holdings: readonly Holding[]; by?: AllocationKey }) {
+    const shares = allocationBy(holdings, by);
 
     return (
         <>

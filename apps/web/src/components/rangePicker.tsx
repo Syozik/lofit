@@ -2,16 +2,23 @@ import { HISTORY_RANGE_LABELS } from "@lofit/domain";
 import type { DayWindow, HistoryRange } from "@lofit/domain";
 import { useEffect, useRef } from "react";
 
-type Props = {
-    ranges: readonly HistoryRange[];
-    active: HistoryRange;
-    onSelect: (range: HistoryRange) => void;
+type Props<Range extends HistoryRange> = {
+    ranges: readonly Range[];
+    active: Range;
+    onSelect: (range: Range) => void;
     custom: DayWindow;
     onCustom: (window: DayWindow) => void;
     bounds: DayWindow;
 };
 
-export function RangePicker({ ranges, active, onSelect, custom, onCustom, bounds }: Props) {
+export function RangePicker<Range extends HistoryRange>({
+    ranges,
+    active,
+    onSelect,
+    custom,
+    onCustom,
+    bounds,
+}: Props<Range>) {
     const row = useRef<HTMLDivElement>(null);
 
     useEffect(() => {

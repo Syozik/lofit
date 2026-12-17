@@ -18,8 +18,33 @@ export {
     rangeWindow,
     unitCost,
 } from "./history";
-export type { HoldingGain, Share } from "./portfolio";
-export { allocation, gainsBySymbol, portfolioGain } from "./portfolio";
+export type { AnalysisRange, Mover, MoverOrder, PerformanceLine, PortfolioAnalysis, PositionSeries } from "./analysis";
+export {
+    analysePortfolio,
+    ANALYSIS_RANGES,
+    analysisBounds,
+    analysisWindow,
+    deepestDrawdown,
+    orderMovers,
+} from "./analysis";
+export type { Insight, InsightConfidence, InsightDriver, InsightSource, InsightStatus } from "./insight";
+export {
+    INSIGHT_CONFIDENCE_LABELS,
+    INSIGHT_CONFIDENCES,
+    INSIGHT_STATUSES,
+    insightsFor,
+    insightsPending,
+    MAX_INSIGHT_SYMBOLS,
+} from "./insight";
+export type { AllocationKey, HoldingGain, Share } from "./portfolio";
+export {
+    ALLOCATION_KEYS,
+    ALLOCATION_LABELS,
+    allocation,
+    allocationBy,
+    gainsBySymbol,
+    portfolioGain,
+} from "./portfolio";
 export type { BalanceChange, NewTransaction, Transaction } from "./transaction";
 export { balanceChanges, isDay, isInstant, primaryTagId } from "./transaction";
 export type {

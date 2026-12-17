@@ -60,3 +60,16 @@ export { FLOW_MONTHS, flowNote, flowPeak, flowWindow, monthlyFlow } from "./cash
 export { exportFileName, transactionsCsv } from "./csv";
 export type { StatementLine } from "./statement";
 export { MOVE, sameChoice, statementEntry, statementLines } from "./statement";
+export type { BarFrame, ChartSeries, PerformanceChart } from "./analysis";
+export {
+    barFrame,
+    barSpan,
+    drawdownChart,
+    insightMove,
+    insightPeriod,
+    moverMeasure,
+    percentTick,
+    performanceChart,
+    periodLabel,
+    sourceHost,
+} from "./analysis";

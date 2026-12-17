@@ -4,19 +4,31 @@ import type { Close, Tick } from "./yahoo";
 
 const API = "https://api.coingecko.com/api/v3";
 
+export interface CoinPrice {
+    price: Cents;
+    previousClose?: Cents;
+}
+
 export async function fetchCoingeckoPrices(
     ids: readonly string[],
-): Promise<Map<string, Cents>> {
-    const prices = new Map<string, Cents>();
+): Promise<Map<string, CoinPrice>> {
+    const prices = new Map<string, CoinPrice>();
     if (ids.length === 0) return prices;
 
-    const query = `ids=${encodeURIComponent(ids.join(","))}&vs_currencies=eur`;
+    const query = `ids=${encodeURIComponent(ids.join(","))}&vs_currencies=eur&include_24hr_change=true`;
     const response = await fetch(`${API}/simple/price?${query}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
     if (!response.ok) return prices;
 
-    const body = (await response.json()) as Record<string, { eur?: number }>;
+    const body = (await response.json()) as Record<string, { eur?: number; eur_24h_change?: number | null }>;
     for (const [id, value] of Object.entries(body)) {
-        if (typeof value.eur === "number") prices.set(id, cents(Math.round(value.eur * 100)));
+        if (typeof value.eur !== "number") continue;
+        const change = value.eur_24h_change;
+        prices.set(id, {
+            price: cents(Math.round(value.eur * 100)),
+            ...(typeof change === "number" && change > -100
+                ? { previousClose: cents(Math.round((value.eur / (1 + change / 100)) * 100)) }
+                : {}),
+        });
     }
 
     return prices;

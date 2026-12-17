@@ -47,6 +47,13 @@
   --color-accent-2-800: #423e5d;
   --color-accent-2-900: #2b293a;
 
+  --series-1: #f47230;
+  --series-2: #00b894;
+  --series-3: #f2a600;
+  --series-4: #ee7fac;
+  --series-5: #008a17;
+  --series-6: #6a4ce2;
+
   --color-section: #262a60;
   --color-section-glow: #353b80;
   --color-section-ghost: #4c5397;
@@ -110,6 +117,13 @@
 
   --chart-neutral-700: #5c6070;
   --chart-neutral-800: #474b59;
+
+  --series-1: #e76624;
+  --series-2: #00a888;
+  --series-3: #d28e05;
+  --series-4: #e24d8b;
+  --series-5: #0aac23;
+  --series-6: #9887ef;
 
   --shadow-sm: 0 0 0 1px rgba(255, 255, 255, .07);
   --shadow-md: 0 0 0 1px rgba(255, 255, 255, .08), 0 6px 18px rgba(0, 0, 0, .45);
