@@ -64,7 +64,6 @@ export type { BarFrame, ChartSeries, PerformanceChart } from "./analysis";
 export {
     barFrame,
     barSpan,
-    drawdownChart,
     insightMove,
     insightPeriod,
     moverMeasure,
@@ -73,3 +72,13 @@ export {
     periodLabel,
     sourceHost,
 } from "./analysis";
+export type { Bubble } from "./bubbles";
+export {
+    bubbleInverted,
+    bubbleLabelOpacity,
+    bubbleOpacity,
+    bubbleStrength,
+    bubbleStrong,
+    mixHex,
+    packBubbles,
+} from "./bubbles";

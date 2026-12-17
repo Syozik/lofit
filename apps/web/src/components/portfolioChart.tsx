@@ -1,9 +1,10 @@
 import { useTrades } from "@lofit/api";
 import { allocationBy, formatMoney, gainsBySymbol, portfolioGain, withSymbol } from "@lofit/domain";
-import type { AllocationKey, Cents, Delta, Holding, HoldingGain } from "@lofit/domain";
+import type { AllocationKey, Cents, Delta, Holding, HoldingGain, Trade } from "@lofit/domain";
 import { useState } from "react";
 import { dayFormat, rankColor, tradeGainLabel, tradeNote, tradeUnits, wholeAmount } from "@lofit/view";
 import { cssColor } from "../helpers/palette";
+import { useNavigate } from "../navigation";
 import { useDesktop } from "../useDesktop";
 
 type Mode = "allocation" | "gains" | "buys";
@@ -92,7 +93,9 @@ function Gains({ holdings }: { holdings: readonly Holding[] }) {
     );
 }
 
-function Buys({ holdings }: { holdings: readonly Holding[] }) {
+type OpenBuy = (holding: Holding, trade: Trade) => void;
+
+function Buys({ holdings, onOpen }: { holdings: readonly Holding[]; onOpen?: OpenBuy | undefined }) {
     const trades = useTrades();
     const held = new Map(holdings.map((holding) => [holding.id, holding]));
     const rows = (trades.data ?? []).flatMap((trade) => {
@@ -110,18 +113,24 @@ function Buys({ holdings }: { holdings: readonly Holding[] }) {
                 const gain = tradeGainLabel(trade, holding);
 
                 return (
-                    <li key={trade.id} className="trade-row trade-static">
-                        <span className="trade-symbol">{holding.symbol}</span>
-                        <span className="trade-main">
-                            <span>{tradeUnits(trade, holding.type)}</span>
-                            <span className="trade-note">
-                                {dayFormat.format(new Date(trade.day))} · {tradeNote(trade)}
+                    <li key={trade.id}>
+                        <button
+                            className={`trade-row ${onOpen ? "" : "trade-static"}`}
+                            disabled={!onOpen}
+                            onClick={() => onOpen?.(holding, trade)}
+                        >
+                            <span className="trade-symbol">{holding.symbol}</span>
+                            <span className="trade-main">
+                                <span>{tradeUnits(trade, holding.type)}</span>
+                                <span className="trade-note">
+                                    {dayFormat.format(new Date(trade.day))} · {tradeNote(trade)}
+                                </span>
                             </span>
-                        </span>
-                        <span className="trade-figures">
-                            <span>{formatMoney(trade.cost)}</span>
-                            <span className={`acct-change ${gain.favourable ? "up" : ""}`}>{gain.text}</span>
-                        </span>
+                            <span className="trade-figures">
+                                <span>{formatMoney(trade.cost)}</span>
+                                <span className={`acct-change ${gain.favourable ? "up" : ""}`}>{gain.text}</span>
+                            </span>
+                        </button>
                     </li>
                 );
             })}
@@ -153,18 +162,26 @@ function ModeSwitch({ mode, className, onChange }: ModeSwitchProps) {
     );
 }
 
-export function PortfolioChart({ holdings }: { holdings: readonly Holding[] }) {
+type Props = { holdings: readonly Holding[]; onOpenBuy?: OpenBuy | undefined };
+
+export function PortfolioChart({ holdings, onOpenBuy }: Props) {
     const desktop = useDesktop();
     const [open, setOpen] = useState(false);
     const [mode, setMode] = useState<Mode>("allocation");
+    const navigate = useNavigate();
     const gain = portfolioGain(holdings);
+    const analyze = (
+        <button className="btn btn-ghost portfolio-analyze" onClick={() => navigate("portfolio")}>
+            Analyze
+        </button>
+    );
     const chart =
         mode === "allocation" ? (
             <Allocation holdings={holdings} />
         ) : mode === "gains" ? (
             <Gains holdings={holdings} />
         ) : (
-            <Buys holdings={holdings} />
+            <Buys holdings={holdings} onOpen={onOpenBuy} />
         );
 
     if (desktop) {
@@ -190,7 +207,10 @@ export function PortfolioChart({ holdings }: { holdings: readonly Holding[] }) {
 
             {open && (
                 <div className="portfolio-body">
-                    <ModeSwitch mode={mode} className="portfolio-modes" onChange={setMode} />
+                    <div className="portfolio-tools">
+                        <ModeSwitch mode={mode} className="portfolio-modes" onChange={setMode} />
+                        {analyze}
+                    </div>
                     {chart}
                 </div>
             )}

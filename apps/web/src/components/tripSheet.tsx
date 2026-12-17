@@ -354,6 +354,8 @@ function ExpenseForm({ trip, expense, onDone }: ExpenseFormProps) {
     );
 }
 
+const OUTSIDE = "outside";
+
 function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] }) {
     const accounts = (useAccounts().data ?? []).filter((account) => !account.tripId);
     const pay = useAddTripPayment();
@@ -362,7 +364,8 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
     const [accountId, setAccountId] = useState("");
     const [amounts, setAmounts] = useState<Record<string, string>>({});
     const self = trip.members.find((member) => member.self)?.id;
-    const account = accountId || accounts[0]?.id || "";
+    const account = accountId || accounts[0]?.id || OUTSIDE;
+    const through = account === OUTSIDE ? { outside: true } : { accountId: account };
     const involved =
         plan.some((step) => step.from === self || step.to === self) || trip.payments.some((payment) => payment.pending);
     const settled = trip.settledAt !== undefined;
@@ -381,7 +384,7 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                 from: step.from,
                 to: step.to,
                 amount: euros(value),
-                ...(mine ? { accountId: account } : {}),
+                ...(mine ? through : {}),
                 occurredAt: new Date().toISOString(),
             },
         });
@@ -393,7 +396,7 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
         <div className="trip-section">
             <span className="kicker">Settle up</span>
             {plan.length === 0 && <span className="recent-empty">Everyone is square</span>}
-            {!settled && involved && accounts.length > 1 && (
+            {!settled && involved && (
                 <label className="trip-account">
                     Your side goes through
                     <select className="input" value={account} onChange={(event) => setAccountId(event.target.value)}>
@@ -402,6 +405,7 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                                 {one.name}
                             </option>
                         ))}
+                        <option value={OUTSIDE}>No account (settled outside lofit)</option>
                     </select>
                 </label>
             )}
@@ -425,11 +429,7 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                     {!settled && (
                         <button
                             className="btn btn-ghost trip-inline"
-                            disabled={
-                                pay.isPending ||
-                                parsePositive(amountOf(step)) === undefined ||
-                                ((step.from === self || step.to === self) && !account)
-                            }
+                            disabled={pay.isPending || parsePositive(amountOf(step)) === undefined}
                             onClick={() => markPaid(step)}
                         >
                             Mark paid
@@ -444,13 +444,17 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                         {dayFormat.format(new Date(payment.occurredAt))}
                         {payment.pending &&
                             ` · ${payment.addedBy ? `${nameOf(trip.members, payment.addedBy)} says so` : "unconfirmed"}`}
+                        {!payment.pending &&
+                            !payment.accountId &&
+                            (payment.from === self || payment.to === self) &&
+                            " · outside lofit"}
                     </span>
                     <span className="acct-line-value">{formatMoney(payment.amount, trip.currency)}</span>
                     {!settled && payment.pending && (
                         <button
                             className="btn btn-ghost trip-inline"
-                            disabled={confirm.isPending || !account}
-                            onClick={() => confirm.mutate({ id: trip.id, paymentId: payment.id, accountId: account })}
+                            disabled={confirm.isPending}
+                            onClick={() => confirm.mutate({ id: trip.id, paymentId: payment.id, ...through })}
                         >
                             Confirm
                         </button>

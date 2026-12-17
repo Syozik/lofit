@@ -15,22 +15,20 @@ type Props = {
     label: string;
     points: readonly LinePoint[];
     series?: readonly ChartSeries[];
+    guide?: { name: string; points: readonly LinePoint[] } | undefined;
     zero: number;
-    filled?: boolean;
 };
 
-export function IndexChart({ label, points, series = [], zero, filled = false }: Props) {
+export function IndexChart({ label, points, series = [], guide, zero }: Props) {
     const { colors, seriesColor } = useTheme();
     const styles = useStyles(makeStyles);
     const [width, setWidth] = useState(0);
     const [hover, setHover] = useState<number | null>(null);
 
-    const others = series.flatMap((line) => line.points.map((point) => point.value));
+    const others = [...series, ...(guide ? [guide] : [])].flatMap((line) => line.points.map((point) => point.value));
     const scale = lineScale(points, [...others, zero], width, HEIGHT);
     const { x, y, at, bottom, top, duration } = scale;
     const line = linePath(points, scale);
-    const first = points[0];
-    const last = points[points.length - 1];
 
     const { ticks, step } = valueTicks(bottom, top);
     const formatTick = percentTick(step);
@@ -43,6 +41,9 @@ export function IndexChart({ label, points, series = [], zero, filled = false }:
             ? []
             : [
                   { name: label, color: colors.accent, value: focus.value },
+                  ...(guide?.points[hover]
+                      ? [{ name: guide.name, color: colors.subtle, value: guide.points[hover].value }]
+                      : []),
                   ...series.flatMap((entry) => {
                       const point = entry.points[hover];
                       return point ? [{ name: entry.symbol, color: seriesColor(entry.slot), value: point.value }] : [];
@@ -89,10 +90,13 @@ export function IndexChart({ label, points, series = [], zero, filled = false }:
                                 />
                             ))}
                             <Line x1={0} x2={width} y1={y(zero)} y2={y(zero)} stroke={colors.subtle} strokeWidth={1} />
-                            {filled && first && last && (
+                            {guide && (
                                 <Path
-                                    d={`${line}L${x(last.t)},${y(zero)}L${x(first.t)},${y(zero)}Z`}
-                                    fill={colors.accentFill}
+                                    d={linePath(guide.points, scale)}
+                                    fill="none"
+                                    stroke={colors.subtle}
+                                    strokeWidth={1.25}
+                                    strokeDasharray="4 3"
                                 />
                             )}
                             {series.map((entry) => (

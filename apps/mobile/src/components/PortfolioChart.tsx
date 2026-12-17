@@ -1,6 +1,6 @@
 import { useTrades } from "@lofit/api";
 import { allocationBy, formatMoney, gainsBySymbol, portfolioGain } from "@lofit/domain";
-import type { AllocationKey, Holding, HoldingGain } from "@lofit/domain";
+import type { AllocationKey, Holding, HoldingGain, Trade } from "@lofit/domain";
 import {
     dayFormat,
     rankColor,
@@ -10,11 +10,14 @@ import {
     tradeNote,
     tradeUnits,
 } from "@lofit/view";
+import { useRouter } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useGuest } from "../mode";
 import type { Colors } from "../theme";
 import { fonts, radius, space, useStyles, useTheme } from "../theme";
+import { Button } from "./Button";
 import { Segmented } from "./Choices";
 
 type Mode = "allocation" | "gains" | "buys";
@@ -120,7 +123,9 @@ function Gains({ holdings }: { holdings: readonly Holding[] }) {
     );
 }
 
-function Buys({ holdings }: { holdings: readonly Holding[] }) {
+type OpenBuy = (holding: Holding, trade: Trade) => void;
+
+function Buys({ holdings, onOpen }: { holdings: readonly Holding[]; onOpen?: OpenBuy | undefined }) {
     const styles = useStyles(makeStyles);
     const trades = useTrades();
     const held = new Map(holdings.map((holding) => [holding.id, holding]));
@@ -139,7 +144,14 @@ function Buys({ holdings }: { holdings: readonly Holding[] }) {
                 const gain = tradeGainLabel(trade, holding);
 
                 return (
-                    <View key={trade.id} style={styles.gainRow}>
+                    <Pressable
+                        key={trade.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit buy of ${holding.symbol}`}
+                        disabled={!onOpen}
+                        onPress={() => onOpen?.(holding, trade)}
+                        style={styles.gainRow}
+                    >
                         <Text style={styles.gainName} numberOfLines={1}>
                             {holding.symbol}
                         </Text>
@@ -153,19 +165,23 @@ function Buys({ holdings }: { holdings: readonly Holding[] }) {
                             <Text style={styles.partValue}>{formatMoney(trade.cost)}</Text>
                             <Text style={[styles.gain, gain.favourable && styles.up]}>{gain.text}</Text>
                         </View>
-                    </View>
+                    </Pressable>
                 );
             })}
         </View>
     );
 }
 
-export function PortfolioChart({ holdings }: { holdings: readonly Holding[] }) {
+type Props = { holdings: readonly Holding[]; onOpenBuy?: OpenBuy | undefined };
+
+export function PortfolioChart({ holdings, onOpenBuy }: Props) {
     const { colors } = useTheme();
     const styles = useStyles(makeStyles);
     const [open, setOpen] = useState(false);
     const [mode, setMode] = useState<Mode>("allocation");
     const gain = portfolioGain(holdings);
+    const router = useRouter();
+    const guest = useGuest();
 
     return (
         <View style={styles.card}>
@@ -195,7 +211,10 @@ export function PortfolioChart({ holdings }: { holdings: readonly Holding[] }) {
                     ) : mode === "gains" ? (
                         <Gains holdings={holdings} />
                     ) : (
-                        <Buys holdings={holdings} />
+                        <Buys holdings={holdings} onOpen={onOpenBuy} />
+                    )}
+                    {!guest && (
+                        <Button label="Analyze portfolio" variant="secondary" onPress={() => router.push("/portfolio")} />
                     )}
                 </View>
             )}

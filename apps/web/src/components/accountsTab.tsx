@@ -21,7 +21,7 @@ import {
     owesMoney,
     portfolioGain,
 } from "@lofit/domain";
-import type { Account, Cents, Holding, Transaction } from "@lofit/domain";
+import type { Account, Cents, Holding, Trade, Transaction } from "@lofit/domain";
 import {
     accountChangeLabel,
     detailLines,
@@ -42,6 +42,7 @@ import { AccountActivity, AccountHistory } from "./accountHistory";
 import { AccountSheet } from "./accountSheet";
 import { EntrySheet } from "./entrySheet";
 import { HoldingSheet } from "./holdingSheet";
+import { useNavigate } from "../navigation";
 import { PortfolioChart } from "./portfolioChart";
 import { tripStanding } from "../helpers/trip";
 import { NewTripSheet, TripSheet } from "./tripSheet";
@@ -288,6 +289,7 @@ type AccountPaneProps = AccountActionsProps & {
     holdings: readonly Holding[];
     refresh: React.ReactNode;
     onOpenHolding: (holding: Holding) => void;
+    onOpenBuy: (holding: Holding, trade: Trade) => void;
     onRemoveHolding: (holding: Holding) => void;
     onEditEntry: (transaction: Transaction) => void;
 };
@@ -298,6 +300,7 @@ function AccountPane({
     holdings,
     refresh,
     onOpenHolding,
+    onOpenBuy,
     onRemoveHolding,
     onEditEntry,
     ...actions
@@ -338,7 +341,7 @@ function AccountPane({
                 </div>
             )}
 
-            {holdings.length > 1 && <PortfolioChart holdings={holdings} />}
+            {holdings.length > 1 && <PortfolioChart holdings={holdings} onOpenBuy={onOpenBuy} />}
 
             {holdings.length > 0 && (
                 <div className="section panel acct-positions">
@@ -388,11 +391,17 @@ export function AccountsTab() {
     const [deleting, setDeleting] = useState<Account | null>(null);
     const [adding, setAdding] = useState(false);
     const [position, setPosition] = useState<Holding | null>(null);
+    const [buy, setBuy] = useState<Trade | undefined>(undefined);
+    const openBuy = (holding: Holding, trade: Trade) => {
+        setBuy(trade);
+        setPosition(holding);
+    };
     const [entry, setEntry] = useState<Transaction | null>(null);
     const [tripId, setTripId] = useState<string | null>(null);
     const [planning, setPlanning] = useState(false);
     const trips = useTrips().data ?? [];
     const show = useToast();
+    const navigate = useNavigate();
     const desktop = useDesktop();
 
     if (accountsQuery.isPending || holdingsQuery.isPending || groupsQuery.isPending) {
@@ -466,8 +475,16 @@ export function AccountsTab() {
                                 {portfolio && (
                                     <span className="acct-group-note">{refreshControl}</span>
                                 )}
+                                {desktop && held.length > 0 && (
+                                    <button
+                                        className="btn btn-ghost portfolio-analyze acct-analyze"
+                                        onClick={() => navigate("portfolio")}
+                                    >
+                                        Analyze portfolio
+                                    </button>
+                                )}
                                 <div className="acct-list">
-                                    {portfolio && <PortfolioChart holdings={held} />}
+                                    {portfolio && <PortfolioChart holdings={held} onOpenBuy={openBuy} />}
                                     {members.map((account) => {
                                         const own = holdingsFor(holdings, account.id);
                                         if (account.tripId) {
@@ -550,6 +567,7 @@ export function AccountsTab() {
                         onUpdate={() => setEditing(selected)}
                         onDelete={() => setDeleting(selected)}
                         onOpenHolding={setPosition}
+                        onOpenBuy={openBuy}
                         onRemoveHolding={(holding) => removeHolding.mutate(holding.id)}
                         onEditEntry={setEntry}
                     />
@@ -568,7 +586,11 @@ export function AccountsTab() {
                     accountName={
                         accounts.find((account) => account.id === position.accountId)?.name ?? ""
                     }
-                    onClose={() => setPosition(null)}
+                    buy={buy}
+                    onClose={() => {
+                        setPosition(null);
+                        setBuy(undefined);
+                    }}
                     onDone={show}
                 />
             )}

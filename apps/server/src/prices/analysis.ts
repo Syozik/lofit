@@ -1,5 +1,5 @@
 import { analysePortfolio, analysisWindow, holdingValue } from "@lofit/domain";
-import type { AnalysisRange, DayWindow, PortfolioAnalysis, PositionSeries } from "@lofit/domain";
+import type { AnalysisRange, DayWindow, PortfolioAnalysis, PositionSeries, QuoteRef } from "@lofit/domain";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "../db/client";
 import { toHolding } from "../db/mappers";
@@ -9,6 +9,11 @@ import { ensureRatesSince, priceHistory } from "./history";
 import { dailyPerEuro, daysFrom, forwardFill } from "./portfolio";
 
 const DUST = 1e-9;
+
+const BENCHMARK: { name: string; quote: QuoteRef } = {
+    name: "S&P 500",
+    quote: { source: "yahoo", symbol: "^GSPC" },
+};
 
 type Row = typeof holdings.$inferSelect;
 
@@ -31,14 +36,15 @@ function sessionPrices(row: Row, live: number): number[] | null {
 }
 
 async function basePrices(
-    row: Row,
-    live: number,
+    quote: QuoteRef | null,
+    heldSince: string,
     days: readonly string[],
     base: string,
+    live?: number,
 ): Promise<{ prices: number[]; since?: string } | null> {
-    if (!row.quote) return null;
+    if (!quote) return null;
 
-    const history = await priceHistory(row.quote, row.heldSince, base);
+    const history = await priceHistory(quote, heldSince, base);
     const first = history?.points[0];
     const start = days[0];
     if (!history || !first || !start) return null;
@@ -56,7 +62,7 @@ async function basePrices(
         prices = prices.map((close, index) => (close / (from[index] ?? 1)) * (to[index] ?? 1));
     }
 
-    if (days[days.length - 1] === today()) prices[prices.length - 1] = live;
+    if (live !== undefined && days[days.length - 1] === today()) prices[prices.length - 1] = live;
 
     return { prices, ...(first.day > start ? { since: first.day } : {}) };
 }
@@ -123,7 +129,7 @@ export async function portfolioAnalysis(
 
     const positions = await Promise.all(
         held.map(async ({ row, holding }): Promise<PositionSeries> => {
-            const series = await basePrices(row, holding.price, days, base);
+            const series = await basePrices(row.quote, row.heldSince, days, base, holding.price);
             return {
                 symbol: row.symbol,
                 name: row.name,
@@ -136,5 +142,10 @@ export async function portfolioAnalysis(
         }),
     );
 
-    return analysePortfolio(days, positions);
+    const market = await basePrices(BENCHMARK.quote, window.from, days, base).catch(() => null);
+
+    return analysePortfolio(days, positions, {
+        name: BENCHMARK.name,
+        prices: market && !market.since ? market.prices : null,
+    });
 }

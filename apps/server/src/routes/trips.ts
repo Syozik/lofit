@@ -207,10 +207,25 @@ async function paymentEntries(trip: Context, draft: PaymentDraft, display: strin
     const paying = draft.from === trip.self.id;
     if (!paying && draft.to !== trip.self.id) return [];
 
-    const accountId = payingAccount(trip, draft.accountId);
     const other = trip.members.find((member) => member.id === (paying ? draft.to : draft.from));
+    const name = `${trip.row.name}: ${paying ? `paid ${other?.name}` : `${other?.name} paid`}`;
+
+    if (draft.outside) {
+        const settled: Entry = {
+            name: `${name} outside lofit`,
+            kind: "transfer",
+            tagIds: [],
+            accountId: trip.row.accountId,
+            amount: paying ? draft.amount : negateCents(draft.amount),
+            occurredAt: draft.occurredAt,
+            currency: trip.row.currency as Currency,
+        };
+        return [await booked(settled, trip.owned, display)];
+    }
+
+    const accountId = payingAccount(trip, draft.accountId);
     const entry: Entry = {
-        name: `${trip.row.name}: ${paying ? `paid ${other?.name}` : `${other?.name} paid`}`,
+        name,
         kind: "transfer",
         tagIds: [],
         accountId: paying ? accountId : trip.row.accountId,
@@ -465,7 +480,7 @@ export const tripsRoute = new Hono<AuthEnv>()
     .post("/:id/payments/:itemId/confirm", itemParam, body(tripConfirmSchema), async (c) => {
         const { id, itemId } = c.req.valid("param");
         const userId = c.var.userId;
-        const { accountId } = c.req.valid("json");
+        const { accountId, outside } = c.req.valid("json");
         const trip = await context(userId, id);
         open(trip);
 
@@ -484,6 +499,7 @@ export const tripsRoute = new Hono<AuthEnv>()
                 to: payment.toMember,
                 amount: payment.amount,
                 accountId,
+                outside,
                 occurredAt: payment.occurredAt.toISOString(),
             },
             c.var.currency,
@@ -492,7 +508,7 @@ export const tripsRoute = new Hono<AuthEnv>()
         await db.transaction(async (tx) => {
             const confirmed = await tx
                 .update(tripPayments)
-                .set({ confirmed: true, accountId })
+                .set({ confirmed: true, accountId: accountId ?? null })
                 .where(and(eq(tripPayments.id, itemId), eq(tripPayments.confirmed, false)))
                 .returning({ id: tripPayments.id });
             if (confirmed.length === 0) throw new HTTPException(409, { message: "That payment is already confirmed" });
@@ -673,12 +689,21 @@ export const sharedTripsRoute = new Hono()
             .where(and(eq(tripPayments.id, itemId), eq(tripPayments.tripId, trip.row.id)))
             .limit(1);
         if (!payment) throw new HTTPException(404, { message: "No such payment" });
-        if (!payment.addedBy || payment.accountId) {
+        const withOwner = payment.fromMember === trip.self.id || payment.toMember === trip.self.id;
+        if (!payment.addedBy || payment.accountId || (withOwner && payment.confirmed)) {
             throw new HTTPException(403, { message: `Only ${trip.self.name} can undo this payment` });
         }
 
-        await db
+        const gone = await db
             .delete(tripPayments)
-            .where(and(eq(tripPayments.id, itemId), isNull(tripPayments.accountId)));
+            .where(
+                and(
+                    eq(tripPayments.id, itemId),
+                    isNull(tripPayments.accountId),
+                    withOwner ? eq(tripPayments.confirmed, false) : undefined,
+                ),
+            )
+            .returning({ id: tripPayments.id });
+        if (gone.length === 0) throw new HTTPException(409, { message: "That payment was just confirmed" });
         return c.json(await sharedView(token));
     });

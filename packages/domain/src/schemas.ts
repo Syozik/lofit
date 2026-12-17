@@ -280,11 +280,15 @@ export const tripPaymentSchema = z
         to: z.uuid(),
         amount: positiveCentsSchema,
         accountId: z.uuid().optional(),
+        outside: z.boolean().optional(),
         occurredAt: instantSchema,
     })
-    .refine((payment) => payment.from !== payment.to, "A payment needs two different people");
+    .refine((payment) => payment.from !== payment.to, "A payment needs two different people")
+    .refine((payment) => !(payment.outside && payment.accountId), "A payment outside lofit has no account");
 
-export const tripConfirmSchema = z.object({ accountId: z.uuid() });
+export const tripConfirmSchema = z
+    .object({ accountId: z.uuid().optional(), outside: z.boolean().optional() })
+    .refine((choice) => Boolean(choice.accountId) !== Boolean(choice.outside), "Pick an account or settle outside lofit");
 
 export const sharedPaymentSchema = z
     .object({

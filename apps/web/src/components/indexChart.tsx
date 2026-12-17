@@ -23,18 +23,16 @@ type Props = {
     label: string;
     points: readonly LinePoint[];
     series?: readonly ChartSeries[];
+    guide?: { name: string; points: readonly LinePoint[] } | undefined;
     zero: number;
-    filled?: boolean;
 };
 
-export function IndexChart({ label, points, series = [], zero, filled = false }: Props) {
+export function IndexChart({ label, points, series = [], guide, zero }: Props) {
     const [hover, setHover] = useState<number | null>(null);
-    const others = series.flatMap((line) => line.points.map((point) => point.value));
+    const others = [...series, ...(guide ? [guide] : [])].flatMap((line) => line.points.map((point) => point.value));
     const scale = lineScale(points, [...others, zero], WIDTH, HEIGHT);
     const { x, y, at, bottom, top, duration } = scale;
     const line = linePath(points, scale);
-    const last = points[points.length - 1];
-    const first = points[0];
 
     const { ticks, step } = valueTicks(bottom, top);
     const formatTick = percentTick(step);
@@ -48,6 +46,9 @@ export function IndexChart({ label, points, series = [], zero, filled = false }:
             ? []
             : [
                   { name: label, color: "var(--color-accent)", value: focus.value },
+                  ...(guide?.points[hover]
+                      ? [{ name: guide.name, color: "var(--color-neutral-500)", value: guide.points[hover].value }]
+                      : []),
                   ...series.flatMap((entry) => {
                       const point = entry.points[hover];
                       return point ? [{ name: entry.symbol, color: seriesColor(entry.slot), value: point.value }] : [];
@@ -74,12 +75,7 @@ export function IndexChart({ label, points, series = [], zero, filled = false }:
                         <line key={tick} className="price-grid" x1={0} x2={WIDTH} y1={y(tick)} y2={y(tick)} />
                     ))}
                     <line className="index-zero" x1={0} x2={WIDTH} y1={y(zero)} y2={y(zero)} />
-                    {filled && first && last && (
-                        <path
-                            className="price-area"
-                            d={`${line}L${x(last.t)},${y(zero)}L${x(first.t)},${y(zero)}Z`}
-                        />
-                    )}
+                    {guide && <path className="price-guide" d={linePath(guide.points, scale)} />}
                     {series.map((entry) => (
                         <path
                             key={entry.symbol}

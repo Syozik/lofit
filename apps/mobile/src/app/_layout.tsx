@@ -32,6 +32,7 @@ function AppStack({ open }: { open: boolean }) {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
             <Stack.Protected guard={open}>
                 <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="portfolio" />
             </Stack.Protected>
             <Stack.Protected guard={!open}>
                 <Stack.Screen name="sign-in" />

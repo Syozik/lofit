@@ -2,14 +2,13 @@ import { useDisplayCurrency, useSession } from "@lofit/api";
 import { isCurrency } from "@lofit/domain";
 import type { Transaction } from "@lofit/domain";
 import { Tabs } from "expo-router";
-import { ChartLine, ChartPie, Plus, Receipt, WalletCards } from "lucide-react-native";
+import { ChartPie, Plus, Receipt, WalletCards } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EntrySheet } from "../../components/EntrySheet";
 import { EntryContext } from "../../context/entry";
-import { usePortfolioTab } from "../../hooks/usePortfolioTab";
 import type { NewKind, OpenEntry } from "../../context/entry";
 import { useGuest } from "../../mode";
 import { useAmountsHidden } from "../../privacy";
@@ -40,7 +39,6 @@ export default function TabsLayout() {
     const currency = useDisplayCurrency(useSignedUpCurrency());
     const openEntry = useCallback<OpenEntry>((transaction, kind) => setEntry({ entry: transaction, kind }), []);
     const hidden = useAmountsHidden();
-    const invested = usePortfolioTab();
     useWidgetSync(currency, hidden);
 
     return (
@@ -68,14 +66,6 @@ export default function TabsLayout() {
                     <Tabs.Screen name="index" options={{ title: "Net worth", tabBarIcon: icon(ChartPie, colors) }} />
                     <Tabs.Screen name="accounts" options={{ title: "Accounts", tabBarIcon: icon(WalletCards, colors) }} />
                     <Tabs.Screen name="spending" options={{ title: "Spending", tabBarIcon: icon(Receipt, colors) }} />
-                    <Tabs.Screen
-                        name="portfolio"
-                        options={{
-                            title: "Portfolio",
-                            tabBarIcon: icon(ChartLine, colors),
-                            ...(invested ? {} : { href: null }),
-                        }}
-                    />
                     <Tabs.Screen
                         name="add"
                         options={{

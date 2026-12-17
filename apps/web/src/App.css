@@ -1842,6 +1842,9 @@
     height: 132px;
     touch-action: pan-y;
     cursor: crosshair;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
 }
 
 .price-plot svg {
@@ -3669,6 +3672,27 @@
 
 /* — portfolio analyzer — */
 
+.pf-back {
+    align-self: flex-start;
+    gap: 2px;
+    margin-bottom: calc(var(--space-4) * -1);
+    font-size: 12.5px;
+}
+
+.portfolio-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.portfolio-analyze {
+    font-size: 12.5px;
+}
+
+.acct-analyze {
+    align-self: flex-start;
+}
+
 .pf-head {
     display: flex;
     flex-direction: column;
@@ -3738,6 +3762,12 @@
     width: 12px;
     height: 2px;
     border-radius: 1px;
+}
+
+.index-key.dashed {
+    height: 0;
+    border-radius: 0;
+    border-top: 1.25px dashed var(--color-neutral-500);
 }
 
 .index-legend {
@@ -4049,4 +4079,79 @@
         white-space: nowrap;
         font-size: 11px;
     }
+}
+
+.bubbles {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    margin-inline: auto;
+    height: auto;
+    overflow: visible;
+}
+
+.bubble {
+    cursor: pointer;
+    outline: none;
+    --bubble-fill: var(--color-accent-600);
+    --bubble-zero: var(--color-neutral-500);
+    --bubble-tone: color-mix(in oklab, var(--bubble-fill) var(--bubble-mix, 100%), var(--bubble-zero));
+}
+
+.bubble.locked {
+    cursor: default;
+}
+
+.bubble > circle:first-of-type {
+    fill: var(--bubble-tone);
+    stroke: var(--bubble-tone);
+    stroke-opacity: 0.45;
+    stroke-width: 1;
+    transition: opacity 0.15s;
+}
+
+.bubble:not(.locked):hover > circle:first-of-type {
+    opacity: 0.85;
+}
+
+.bubble:focus-visible > circle:first-of-type {
+    stroke: var(--color-accent);
+    stroke-opacity: 1;
+    stroke-width: 2;
+}
+
+.bubble.down {
+    --bubble-fill: var(--color-danger);
+}
+
+:root[data-theme="dark"] .bubble:not(.down) {
+    --bubble-fill: var(--color-accent-400);
+}
+
+.bubble-ring {
+    fill: none;
+    stroke-width: 1.5;
+}
+
+.bubble text {
+    fill: var(--color-text);
+    text-anchor: middle;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.bubble.solid text {
+    fill: var(--color-surface);
+}
+
+:root:not([data-theme="dark"]) .bubble.solid text {
+    fill: var(--color-text);
+}
+
+:root:not([data-theme="dark"]) .bubble.solid.down.strong text {
+    fill: var(--color-surface);
+}
+
+.bubble-name {
+    font-weight: 600;
 }

@@ -36,11 +36,12 @@ const MODES: readonly { value: Mode; label: string }[] = [
 type Props = {
     holding: Holding;
     accountName: string;
+    buy?: Trade | undefined;
     onClose: () => void;
     onDone: (message: string) => void;
 };
 
-export function HoldingSheet({ holding, accountName, onClose, onDone }: Props) {
+export function HoldingSheet({ holding, accountName, buy, onClose, onDone }: Props) {
     const update = useUpdateHolding();
     const sell = useSellHolding();
     const remove = useDeleteHolding();
@@ -50,7 +51,7 @@ export function HoldingSheet({ holding, accountName, onClose, onDone }: Props) {
     const change = useUpdateTrade();
     const desktop = useDesktop();
 
-    const [mode, setMode] = useState<Mode>("correct");
+    const [mode, setMode] = useState<Mode>(buy ? "history" : "correct");
     const [quantity, setQuantity] = useState(String(holding.quantity));
     const [paid, setPaid] = useState((holding.cost / 100).toFixed(2));
     const [units, setUnits] = useState("");
@@ -60,10 +61,10 @@ export function HoldingSheet({ holding, accountName, onClose, onDone }: Props) {
     const [name, setName] = useState(holding.name);
     const [ticker, setTicker] = useState(quoteTicker(holding.quote));
     const [ownTicker, setOwnTicker] = useState(!followsSymbol(holding));
-    const [editing, setEditing] = useState<Trade | null>(null);
-    const [boughtUnits, setBoughtUnits] = useState("");
-    const [boughtPrice, setBoughtPrice] = useState("");
-    const [boughtDay, setBoughtDay] = useState("");
+    const [editing, setEditing] = useState<Trade | null>(buy ?? null);
+    const [boughtUnits, setBoughtUnits] = useState(buy ? String(buy.quantity) : "");
+    const [boughtPrice, setBoughtPrice] = useState(buy ? (buy.price / 100).toFixed(2) : "");
+    const [boughtDay, setBoughtDay] = useState(buy?.day ?? "");
 
     const buys = (trades.data ?? []).filter((trade) => trade.side === "buy").map((trade) => trade.day);
     const pending = update.isPending || sell.isPending || remove.isPending || undo.isPending || change.isPending;

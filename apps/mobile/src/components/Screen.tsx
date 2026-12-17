@@ -18,11 +18,12 @@ import { TabSwipe } from "./TabSwipe";
 
 type Props = {
     children: ReactNode;
+    header?: ReactNode;
     refreshing?: boolean;
     onRefresh?: () => void;
 };
 
-export function Screen({ children, refreshing = false, onRefresh }: Props) {
+export function Screen({ children, header, refreshing = false, onRefresh }: Props) {
     const { colors } = useTheme();
     const styles = useStyles(makeStyles);
     const tabBar = useTabBarSpace();
@@ -44,7 +45,7 @@ export function Screen({ children, refreshing = false, onRefresh }: Props) {
                             ) : undefined
                         }
                     >
-                        <AppHeader />
+                        {header ?? <AppHeader />}
                         {children}
                     </ScrollView>
                 </BlurSource>

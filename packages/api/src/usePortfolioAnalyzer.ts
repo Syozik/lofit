@@ -4,13 +4,15 @@ import {
     defaultCustom,
     insightsPending,
     MAX_INSIGHT_SYMBOLS,
+    moversSinceBought,
     orderMovers,
 } from "@lofit/domain";
-import type { AnalysisRange, DayWindow, Insight, MoverOrder } from "@lofit/domain";
+import type { AnalysisRange, DayWindow, Insight, MoverBasis, MoverOrder } from "@lofit/domain";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchInsights, fetchPortfolioAnalysis, requestInsights } from "./analysis";
 import type { AnalysisRequest } from "./analysis";
 import { ApiError } from "./client";
+import { useHoldings } from "./useHoldings";
 
 const POLL_MS = 2500;
 
@@ -46,17 +48,18 @@ export type AnalyzerSelection = {
     range: AnalysisRange;
     custom: DayWindow | null;
     order: MoverOrder;
+    basis: MoverBasis;
     slots: readonly (string | null)[];
 };
 
-export const INITIAL_ANALYZER: AnalyzerSelection = { range: "1w", custom: null, order: "pct", slots: [] };
+export const INITIAL_ANALYZER: AnalyzerSelection = { range: "1w", custom: null, order: "pct", basis: "period", slots: [] };
 
 type SelectionState = readonly [
     AnalyzerSelection,
     (update: (current: AnalyzerSelection) => AnalyzerSelection) => void,
 ];
 
-export function usePortfolioAnalyzer([{ range, custom: chosenWindow, order, slots: kept }, select]: SelectionState) {
+export function usePortfolioAnalyzer([{ range, custom: chosenWindow, order, basis, slots: kept }, select]: SelectionState) {
     const today = new Date().toISOString().slice(0, 10);
     const bounds = analysisBounds(today);
     const custom = chosenWindow ?? defaultCustom(bounds.from, today);
@@ -71,7 +74,9 @@ export function usePortfolioAnalyzer([{ range, custom: chosenWindow, order, slot
     const insights = useInsights();
     const explain = useExplainMoves();
 
+    const holdings = useHoldings();
     const movers = orderMovers(analysis.data?.movers ?? [], order);
+    const rows = basis === "bought" ? orderMovers(moversSinceBought(movers, holdings.data ?? []), order) : movers;
     const priced = new Set(movers.filter((mover) => mover.pct !== null).map((mover) => mover.symbol));
     const held = new Set(movers.map((mover) => mover.symbol));
     const slots = Array.from({ length: MAX_INSIGHT_SYMBOLS }, (_, slot) => {
@@ -92,8 +97,11 @@ export function usePortfolioAnalyzer([{ range, custom: chosenWindow, order, slot
         bounds,
         order,
         setOrder: (next: MoverOrder) => select((current) => ({ ...current, order: next })),
+        basis,
+        setBasis: (next: MoverBasis) => select((current) => ({ ...current, basis: next })),
         analysis: analysis.data,
         movers,
+        rows,
         pending: analysis.isPending,
         failed: analysis.isError,
         updating: analysis.isPlaceholderData,

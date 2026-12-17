@@ -9,16 +9,16 @@ type Item = {
     Icon: LucideIcon;
 };
 
-type Props = {
-    items: Partial<Record<TabName, Item>>;
-    current: TabName;
-    onSelect: (tab: TabName) => void;
+type Props<Name extends TabName> = {
+    items: Record<Name, Item>;
+    current: Name;
+    onSelect: (tab: Name) => void;
     onAdd: () => void;
     onSettings: () => void;
     onSignOut: () => void;
 };
 
-export function Sidebar({ items, current, onSelect, onAdd, onSettings, onSignOut }: Props) {
+export function Sidebar<Name extends TabName>({ items, current, onSelect, onAdd, onSettings, onSignOut }: Props<Name>) {
     const hidden = useAmountsHidden();
     const HideIcon = hidden ? EyeOff : Eye;
 
@@ -38,7 +38,7 @@ export function Sidebar({ items, current, onSelect, onAdd, onSettings, onSignOut
             </button>
 
             <nav className="sidebar-nav">
-                {(Object.entries(items) as [TabName, Item][]).map(([name, { label, Icon }]) => (
+                {(Object.entries(items) as [Name, Item][]).map(([name, { label, Icon }]) => (
                     <button
                         key={name}
                         className={`sidebar-link ${current === name ? "active" : ""}`}

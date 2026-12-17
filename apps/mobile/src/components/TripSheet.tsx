@@ -217,7 +217,10 @@ function ExpenseForm({ trip, expense, onDone }: ExpenseFormProps) {
                 <Select
                     label="From"
                     value={account}
-                    options={accounts.map((one) => ({ value: one.id, label: one.name }))}
+                    options={[
+                        ...accounts.map((one) => ({ value: one.id, label: one.name })),
+                        { value: OUTSIDE, label: "No account (settled outside lofit)" },
+                    ]}
                     onChange={setAccountId}
                 />
             )}
@@ -283,6 +286,8 @@ function ExpenseForm({ trip, expense, onDone }: ExpenseFormProps) {
     );
 }
 
+const OUTSIDE = "outside";
+
 function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] }) {
     const styles = useStyles(makeStyles);
     const accounts = usePayingAccounts();
@@ -293,7 +298,8 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
     const [accountId, setAccountId] = useState("");
     const [amounts, setAmounts] = useState<Record<string, string>>({});
     const self = trip.members.find((member) => member.self)?.id;
-    const account = accountId || accounts[0]?.id || "";
+    const account = accountId || accounts[0]?.id || OUTSIDE;
+    const through = account === OUTSIDE ? { outside: true } : { accountId: account };
     const involves = (step: TripTransfer) => step.from === self || step.to === self;
     const settled = trip.settledAt !== undefined;
     const error = pay.error ?? undo.error ?? confirm.error;
@@ -311,7 +317,7 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                 from: step.from,
                 to: step.to,
                 amount: euros(value),
-                ...(involves(step) ? { accountId: account } : {}),
+                ...(involves(step) ? through : {}),
                 occurredAt: new Date().toISOString(),
             },
         });
@@ -323,7 +329,7 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
         <View style={styles.section}>
             <Text style={styles.kicker}>Settle up</Text>
             {plan.length === 0 && <Text style={styles.empty}>Everyone is square</Text>}
-            {!settled && (plan.some(involves) || awaiting) && accounts.length > 1 && (
+            {!settled && (plan.some(involves) || awaiting) && (
                 <Select
                     label="Your side goes through"
                     value={account}
@@ -369,14 +375,16 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
                         {dayFormat.format(new Date(payment.occurredAt))}
                         {payment.pending
                             ? ` · ${payment.addedBy ? `${nameOf(trip.members, payment.addedBy)} says so` : "unconfirmed"}`
-                            : ""}
+                            : !payment.accountId && (payment.from === self || payment.to === self)
+                              ? " · outside lofit"
+                              : ""}
                     </Text>
                     <Text style={[styles.lineValue, styles.quiet]}>{formatMoney(payment.amount, trip.currency)}</Text>
                     {!settled && payment.pending && (
                         <Pressable
                             hitSlop={8}
-                            disabled={confirm.isPending || !account}
-                            onPress={() => confirm.mutate({ id: trip.id, paymentId: payment.id, accountId: account })}
+                            disabled={confirm.isPending}
+                            onPress={() => confirm.mutate({ id: trip.id, paymentId: payment.id, ...through })}
                         >
                             <Text style={styles.link}>Confirm</Text>
                         </Pressable>

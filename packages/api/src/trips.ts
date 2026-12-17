@@ -18,7 +18,14 @@ export type TripExpenseDraft = {
     occurredAt: string;
 };
 
-export type TripPaymentDraft = { from: string; to: string; amount: number; accountId?: string; occurredAt: string };
+export type TripPaymentDraft = {
+    from: string;
+    to: string;
+    amount: number;
+    accountId?: string;
+    outside?: boolean;
+    occurredAt: string;
+};
 
 export type SharedPaymentDraft = { from: string; to: string; amount: number; occurredAt: string; by: string };
 
@@ -83,11 +90,16 @@ export async function deleteTripPayment(change: { id: string; paymentId: string 
     );
 }
 
-export async function confirmTripPayment(change: { id: string; paymentId: string; accountId: string }): Promise<Trip> {
+export async function confirmTripPayment(change: {
+    id: string;
+    paymentId: string;
+    accountId?: string | undefined;
+    outside?: boolean | undefined;
+}): Promise<Trip> {
     return tripFrom(
         await api().trips[":id"].payments[":itemId"].confirm.$post({
             param: { id: change.id, itemId: change.paymentId },
-            json: { accountId: change.accountId },
+            json: change.outside ? { outside: true } : { accountId: change.accountId },
         }),
     );
 }

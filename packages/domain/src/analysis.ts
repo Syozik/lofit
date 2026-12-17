@@ -1,7 +1,9 @@
 import { rangeWindow } from "./history";
 import type { DayWindow, HistoryRange } from "./history";
+import type { Holding } from "./holding";
 import { cents } from "./money";
 import type { Cents } from "./money";
+import { gainsBySymbol } from "./portfolio";
 import type { Delta } from "./snapshot";
 import type { AssetType } from "./types";
 
@@ -59,6 +61,12 @@ export interface PerformanceLine {
     values: number[];
 }
 
+export interface Benchmark {
+    name: string;
+    pct: number;
+    values: number[];
+}
+
 export interface PortfolioAnalysis {
     from: string;
     to: string;
@@ -67,7 +75,7 @@ export interface PortfolioAnalysis {
     days: string[];
     portfolio: number[];
     lines: PerformanceLine[];
-    drawdown: number[];
+    benchmark?: Benchmark;
 }
 
 function rounded(value: number): number {
@@ -85,7 +93,11 @@ function sampled(length: number): number[] {
 
 type Merged = Mover & { gained: number; prices: readonly number[] | null };
 
-export function analysePortfolio(days: readonly string[], positions: readonly PositionSeries[]): PortfolioAnalysis {
+export function analysePortfolio(
+    days: readonly string[],
+    positions: readonly PositionSeries[],
+    market?: { name: string; prices: readonly number[] | null },
+): PortfolioAnalysis {
     const length = days.length;
     const gains = new Array<number>(length).fill(0);
     const held = new Array<number>(length).fill(0);
@@ -123,15 +135,11 @@ export function analysePortfolio(days: readonly string[], positions: readonly Po
     }
 
     const index: number[] = [];
-    const drawdown: number[] = [];
-    let peak = 100;
     for (let at = 0; at < length; at += 1) {
         const previous = index[at - 1] ?? 100;
         const base = held[at] ?? 0;
         const level = at === 0 ? 100 : previous * (1 + (base > 0 ? (gains[at] ?? 0) / base : 0));
         index.push(level);
-        peak = Math.max(peak, level);
-        drawdown.push((level / peak - 1) * 100);
     }
 
     const kept = sampled(length);
@@ -154,6 +162,16 @@ export function analysePortfolio(days: readonly string[], positions: readonly Po
     movers.sort((one, other) => (other.pct ?? -Infinity) - (one.pct ?? -Infinity) || other.amount - one.amount);
 
     const amount = cents(Math.round(total));
+    const opened = market?.prices?.[0] ?? 0;
+    const benchmark: Benchmark | undefined =
+        market?.prices && opened > 0 && length > 1
+            ? {
+                  name: market.name,
+                  pct: rounded(((market.prices[length - 1] ?? opened) / opened - 1) * 100),
+                  values: kept.map((at) => rounded(((market.prices?.[at] ?? opened) / opened) * 100)),
+              }
+            : undefined;
+
     return {
         from: days[0] ?? "",
         to: days[length - 1] ?? "",
@@ -162,7 +180,7 @@ export function analysePortfolio(days: readonly string[], positions: readonly Po
         days: kept.map((at) => days[at] ?? ""),
         portfolio: kept.map((at) => rounded(index[at] ?? 100)),
         lines,
-        drawdown: kept.map((at) => rounded(drawdown[at] ?? 0)),
+        ...(benchmark ? { benchmark } : {}),
     };
 }
 
@@ -173,10 +191,20 @@ export function orderMovers(movers: readonly Mover[], order: MoverOrder): Mover[
     return [...movers].sort((one, other) => measure(other) - measure(one) || other.amount - one.amount);
 }
 
-export function deepestDrawdown(analysis: Pick<PortfolioAnalysis, "days" | "drawdown">): { pct: number; day: string } | undefined {
-    let deepest: { pct: number; day: string } | undefined;
-    analysis.drawdown.forEach((pct, at) => {
-        if (pct < (deepest?.pct ?? -0.005)) deepest = { pct, day: analysis.days[at] ?? "" };
+export const MOVER_BASES = ["period", "bought"] as const;
+
+export type MoverBasis = (typeof MOVER_BASES)[number];
+
+export const MOVER_BASIS_LABELS: Record<MoverBasis, string> = {
+    period: "This period",
+    bought: "Since you bought",
+};
+
+export function moversSinceBought(movers: readonly Mover[], holdings: readonly Holding[]): Mover[] {
+    const gains = new Map(gainsBySymbol(holdings).map((row) => [row.key, row.gain]));
+
+    return movers.map(({ since: _since, ...mover }) => {
+        const gain = gains.get(mover.symbol);
+        return { ...mover, pct: gain?.pct ?? null, amount: gain?.amount ?? cents(0) };
     });
-    return deepest;
 }

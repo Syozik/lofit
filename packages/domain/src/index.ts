@@ -18,13 +18,24 @@ export {
     rangeWindow,
     unitCost,
 } from "./history";
-export type { AnalysisRange, Mover, MoverOrder, PerformanceLine, PortfolioAnalysis, PositionSeries } from "./analysis";
+export type {
+    AnalysisRange,
+    Benchmark,
+    Mover,
+    MoverBasis,
+    MoverOrder,
+    PerformanceLine,
+    PortfolioAnalysis,
+    PositionSeries,
+} from "./analysis";
 export {
     analysePortfolio,
     ANALYSIS_RANGES,
     analysisBounds,
     analysisWindow,
-    deepestDrawdown,
+    MOVER_BASES,
+    MOVER_BASIS_LABELS,
+    moversSinceBought,
     orderMovers,
 } from "./analysis";
 export type { Insight, InsightConfidence, InsightDriver, InsightSource, InsightStatus } from "./insight";

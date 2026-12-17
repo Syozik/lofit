@@ -6,17 +6,17 @@ import {
     ALLOCATION_LABELS,
     cents,
     currencySymbol,
-    deepestDrawdown,
     formatAmount,
     holdingValue,
     MAX_INSIGHT_SYMBOLS,
+    MOVER_BASES,
+    MOVER_BASIS_LABELS,
 } from "@lofit/domain";
 import type { AllocationKey, Holding, Mover, MoverOrder } from "@lofit/domain";
 import {
     barFrame,
     barSpan,
     dayFormat,
-    drawdownChart,
     moverMeasure,
     performanceChart,
     periodLabel,
@@ -25,25 +25,20 @@ import {
     signedWholeMoney,
 } from "@lofit/view";
 import type { BarFrame } from "@lofit/view";
-import { Check } from "lucide-react-native";
+import { useRouter } from "expo-router";
+import { Check, ChevronLeft } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Button } from "../../components/Button";
-import { Segmented } from "../../components/Choices";
-import { IndexChart } from "../../components/IndexChart";
-import { InsightCard } from "../../components/InsightCard";
-import { Allocation } from "../../components/PortfolioChart";
-import { RangePicker } from "../../components/RangePicker";
-import { makeText, Screen, Status } from "../../components/Screen";
-import type { Colors } from "../../theme";
-import { fonts, radius, space, useStyles, useTheme } from "../../theme";
-
-type ChartMode = "performance" | "drawdown";
-
-const CHART_MODES = [
-    { value: "performance", label: "Performance" },
-    { value: "drawdown", label: "Drawdown" },
-] as const;
+import { BubbleCloud } from "../components/BubbleCloud";
+import { Button } from "../components/Button";
+import { Chip, Segmented } from "../components/Choices";
+import { IndexChart } from "../components/IndexChart";
+import { InsightCard } from "../components/InsightCard";
+import { Allocation } from "../components/PortfolioChart";
+import { RangePicker } from "../components/RangePicker";
+import { makeText, Screen, Status } from "../components/Screen";
+import type { Colors } from "../theme";
+import { fonts, radius, space, useStyles, useTheme } from "../theme";
 
 const ORDERS = [
     { value: "pct", label: "Percent" },
@@ -61,47 +56,49 @@ function ChartSection({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
     const { colors, seriesColor } = useTheme();
     const styles = useStyles(makeStyles);
     const text = useStyles(makeText);
-    const [mode, setMode] = useState<ChartMode>("performance");
     const analysis = analyzer.analysis;
     const chart = analysis && performanceChart(analysis, analyzer.slots);
-    const deepest = analysis && deepestDrawdown(analysis);
 
     return (
         <View style={styles.section}>
-            <View style={styles.head}>
-                <Text style={text.kicker}>{mode === "performance" ? "Performance" : "Drawdown"}</Text>
-                <Segmented options={CHART_MODES} value={mode} onChange={setMode} />
-            </View>
+            <Text style={text.kicker}>Performance</Text>
 
             {!analysis || !chart ? (
                 <Waiting analyzer={analyzer} />
             ) : analysis.days.length < 3 ? (
                 <Text style={styles.waiting}>One session is too short to chart</Text>
-            ) : mode === "performance" ? (
+            ) : (
                 <>
-                    <IndexChart label="Portfolio" points={chart.portfolio} series={chart.series} zero={100} />
+                    <IndexChart
+                        label="Portfolio"
+                        points={chart.portfolio}
+                        series={chart.series}
+                        guide={chart.benchmark}
+                        zero={100}
+                    />
                     <View style={styles.legend}>
                         <View style={styles.legendKey}>
                             <View style={[styles.key, { backgroundColor: colors.accent }]} />
-                            <Text style={styles.legendText}>Portfolio</Text>
+                            <Text style={styles.legendText}>Portfolio {signedPercent(analysis.change.pct)}</Text>
                         </View>
+                        {analysis.benchmark && (
+                            <View style={styles.legendKey}>
+                                <View style={styles.dashedKey}>
+                                    <View style={styles.dash} />
+                                    <View style={styles.dash} />
+                                </View>
+                                <Text style={styles.legendText}>
+                                    {analysis.benchmark.name} {signedPercent(analysis.benchmark.pct)}
+                                </Text>
+                            </View>
+                        )}
                         {chart.series.map((entry) => (
                             <View key={entry.symbol} style={styles.legendKey}>
                                 <View style={[styles.key, { backgroundColor: seriesColor(entry.slot) }]} />
                                 <Text style={styles.legendText}>{entry.symbol}</Text>
                             </View>
                         ))}
-                        {chart.series.length === 0 && <Text style={styles.note}>Tick holdings to compare them</Text>}
                     </View>
-                </>
-            ) : (
-                <>
-                    <IndexChart label="Below peak" points={drawdownChart(analysis)} zero={0} filled />
-                    <Text style={styles.note}>
-                        {deepest
-                            ? `Deepest ${signedPercent(deepest.pct)} below its peak, on ${dayFormat.format(new Date(deepest.day))}`
-                            : "Never below its peak in this period"}
-                    </Text>
                 </>
             )}
         </View>
@@ -113,18 +110,17 @@ type RowProps = {
     order: MoverOrder;
     frame: BarFrame;
     slot: number;
-    locked: boolean;
+    note: string;
+    disabled: boolean;
     onToggle: (symbol: string) => void;
 };
 
-function MoverRow({ mover, order, frame, slot, locked, onToggle }: RowProps) {
+function MoverRow({ mover, order, frame, slot, note, disabled, onToggle }: RowProps) {
     const { colors, seriesColor } = useTheme();
     const styles = useStyles(makeStyles);
     const picked = slot >= 0;
-    const disabled = mover.pct === null || (locked && !picked);
     const measure = moverMeasure(mover, order);
     const span = measure === null ? null : barSpan(measure, frame);
-    const note = mover.pct === null ? "No market price" : mover.since ? `since ${dayFormat.format(new Date(mover.since))}` : "";
 
     return (
         <Pressable
@@ -167,7 +163,9 @@ function MoverRow({ mover, order, frame, slot, locked, onToggle }: RowProps) {
 function MoversSection({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
     const styles = useStyles(makeStyles);
     const text = useStyles(makeText);
-    const frame = barFrame(analyzer.movers.map((mover) => moverMeasure(mover, analyzer.order)));
+    const bought = analyzer.basis === "bought";
+    const frame = barFrame(analyzer.rows.map((mover) => moverMeasure(mover, analyzer.order)));
+    const priced = new Set(analyzer.movers.filter((mover) => mover.pct !== null).map((mover) => mover.symbol));
 
     return (
         <View style={styles.section}>
@@ -176,28 +174,48 @@ function MoversSection({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
                 <Segmented options={ORDERS} value={analyzer.order} onChange={analyzer.setOrder} />
             </View>
 
+            <View style={styles.bases}>
+                {MOVER_BASES.map((basis) => (
+                    <Chip
+                        key={basis}
+                        label={MOVER_BASIS_LABELS[basis]}
+                        selected={analyzer.basis === basis}
+                        onPress={() => analyzer.setBasis(basis)}
+                    />
+                ))}
+            </View>
+
             {analyzer.analysis ? (
                 <View>
-                    {analyzer.movers.map((mover) => (
-                        <MoverRow
-                            key={mover.symbol}
-                            mover={mover}
-                            order={analyzer.order}
-                            frame={frame}
-                            slot={analyzer.slots.indexOf(mover.symbol)}
-                            locked={analyzer.full}
-                            onToggle={analyzer.toggle}
-                        />
-                    ))}
+                    {analyzer.rows.map((mover) => {
+                        const slot = analyzer.slots.indexOf(mover.symbol);
+                        const note = !priced.has(mover.symbol)
+                            ? "No market price"
+                            : mover.pct === null
+                              ? "No cost recorded"
+                              : mover.since
+                                ? `since ${dayFormat.format(new Date(mover.since))}`
+                                : "";
+
+                        return (
+                            <MoverRow
+                                key={mover.symbol}
+                                mover={mover}
+                                order={analyzer.order}
+                                frame={frame}
+                                slot={slot}
+                                note={note}
+                                disabled={!priced.has(mover.symbol) || (analyzer.full && slot < 0)}
+                                onToggle={analyzer.toggle}
+                            />
+                        );
+                    })}
                 </View>
             ) : (
                 <Waiting analyzer={analyzer} />
             )}
 
-            <Text style={styles.note}>
-                Percent is the price move over the period. Amount is what the holding added to your portfolio while you
-                held it.
-            </Text>
+            {bought && <Text style={styles.note}>Compares what each holding is worth now with what you paid for it.</Text>}
         </View>
     );
 }
@@ -233,7 +251,7 @@ function WhySection({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
     );
 }
 
-function AllocationSection({ holdings }: { holdings: readonly Holding[] }) {
+function AllocationSection({ holdings, analyzer }: { holdings: readonly Holding[]; analyzer: PortfolioAnalyzerState }) {
     const styles = useStyles(makeStyles);
     const text = useStyles(makeText);
     const [by, setBy] = useState<AllocationKey>("holding");
@@ -244,8 +262,31 @@ function AllocationSection({ holdings }: { holdings: readonly Holding[] }) {
                 <Text style={text.kicker}>Allocation</Text>
                 <Segmented options={ALLOCATIONS} value={by} onChange={setBy} />
             </View>
-            <Allocation holdings={holdings} by={by} />
+            {by === "holding" && analyzer.analysis ? (
+                <>
+                    <BubbleCloud analyzer={analyzer} />
+                    <Text style={styles.note}>
+                        Bigger and more solid means you hold more. Blue rose over the period, red fell, grey barely moved. Tap a
+                        bubble to tick it.
+                    </Text>
+                </>
+            ) : (
+                <Allocation holdings={holdings} by={by} />
+            )}
         </View>
+    );
+}
+
+function BackHeader() {
+    const { colors } = useTheme();
+    const styles = useStyles(makeStyles);
+    const router = useRouter();
+
+    return (
+        <Pressable accessibilityRole="button" hitSlop={10} style={styles.back} onPress={() => router.back()}>
+            <ChevronLeft size={18} strokeWidth={1.5} color={colors.accent} />
+            <Text style={styles.backText}>Accounts</Text>
+        </Pressable>
     );
 }
 
@@ -257,14 +298,14 @@ export default function PortfolioScreen() {
 
     if (holdings.isPending) {
         return (
-            <Screen>
+            <Screen header={<BackHeader />}>
                 <Status text="Loading…" busy />
             </Screen>
         );
     }
     if (holdings.isError) {
         return (
-            <Screen>
+            <Screen header={<BackHeader />}>
                 <Status text="Could not load holdings" />
             </Screen>
         );
@@ -275,7 +316,7 @@ export default function PortfolioScreen() {
     const tone = analysis?.change.favourable ? styles.up : null;
 
     return (
-        <Screen>
+        <Screen header={<BackHeader />}>
             <View style={styles.summary}>
                 <Text style={text.kicker}>Portfolio</Text>
                 <View style={styles.total}>
@@ -307,7 +348,7 @@ export default function PortfolioScreen() {
                 <ChartSection analyzer={analyzer} />
                 <MoversSection analyzer={analyzer} />
                 <WhySection analyzer={analyzer} />
-                <AllocationSection holdings={holdings.data} />
+                <AllocationSection holdings={holdings.data} analyzer={analyzer} />
             </View>
         </Screen>
     );
@@ -315,6 +356,8 @@ export default function PortfolioScreen() {
 
 const makeStyles = (colors: Colors) =>
     StyleSheet.create({
+        back: { flexDirection: "row", alignItems: "center", gap: 2, alignSelf: "flex-start", paddingTop: 14 },
+        backText: { fontFamily: fonts.medium, fontSize: 14, color: colors.accent },
         summary: { gap: 6 },
         total: { flexDirection: "row", alignItems: "center", gap: 8 },
         currency: { fontFamily: fonts.medium, fontSize: 30, color: colors.subtle },
@@ -350,6 +393,9 @@ const makeStyles = (colors: Colors) =>
         legend: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 4 },
         legendKey: { flexDirection: "row", alignItems: "center", gap: 6 },
         key: { width: 12, height: 2, borderRadius: 1 },
+        dashedKey: { flexDirection: "row", gap: 2 },
+        dash: { width: 5, height: 1.5, backgroundColor: colors.subtle },
+        bases: { flexDirection: "row", gap: 6 },
         legendText: { fontFamily: fonts.regular, fontSize: 11, color: colors.quiet },
         note: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 16, color: colors.muted },
         row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9 },

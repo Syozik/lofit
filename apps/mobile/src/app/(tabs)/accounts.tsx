@@ -19,7 +19,7 @@ import {
     owesMoney,
     sumItems,
 } from "@lofit/domain";
-import type { Account, Holding } from "@lofit/domain";
+import type { Account, Holding, Trade } from "@lofit/domain";
 import {
     accountChangeLabel,
     inOwnCurrency,
@@ -239,6 +239,7 @@ export default function AccountsScreen() {
     const [deleting, setDeleting] = useState<Account | null>(null);
     const [adding, setAdding] = useState(false);
     const [position, setPosition] = useState<Holding | null>(null);
+    const [buy, setBuy] = useState<Trade | undefined>(undefined);
     const [tripId, setTripId] = useState<string | null>(null);
     const [planning, setPlanning] = useState(false);
     const guest = useGuest();
@@ -325,7 +326,13 @@ export default function AccountsScreen() {
                             </View>
                         )}
                         <View style={styles.list}>
-                            {held.length > 0 && <PortfolioChart holdings={held} />}
+                            {held.length > 0 && <PortfolioChart
+                                    holdings={held}
+                                    onOpenBuy={(holding, trade) => {
+                                        setBuy(trade);
+                                        setPosition(holding);
+                                    }}
+                                />}
                             {stated.accounts.map((account) => {
                                 const shared = account.tripId;
                                 return shared ? (
@@ -402,7 +409,11 @@ export default function AccountsScreen() {
                     accountName={
                         accounts.find((account) => account.id === position.accountId)?.name ?? ""
                     }
-                    onClose={() => setPosition(null)}
+                    buy={buy}
+                    onClose={() => {
+                        setPosition(null);
+                        setBuy(undefined);
+                    }}
                 />
             )}
         </Screen>

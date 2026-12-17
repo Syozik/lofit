@@ -6,17 +6,17 @@ import {
     ALLOCATION_LABELS,
     cents,
     currencySymbol,
-    deepestDrawdown,
     formatAmount,
     holdingValue,
     MAX_INSIGHT_SYMBOLS,
+    MOVER_BASES,
+    MOVER_BASIS_LABELS,
 } from "@lofit/domain";
 import type { AllocationKey, Holding, Mover, MoverOrder } from "@lofit/domain";
 import {
     barFrame,
     barSpan,
     dayFormat,
-    drawdownChart,
     moverMeasure,
     performanceChart,
     periodLabel,
@@ -25,17 +25,14 @@ import {
     signedWholeMoney,
 } from "@lofit/view";
 import type { BarFrame } from "@lofit/view";
+import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
+import { BubbleCloud } from "./bubbleCloud";
 import { IndexChart, seriesColor } from "./indexChart";
 import { InsightCard } from "./insightCard";
+import { useNavigate } from "../navigation";
 import { Allocation } from "./portfolioChart";
 import { RangePicker } from "./rangePicker";
-
-type ChartMode = "performance" | "drawdown";
-
-const CHART_MODES: readonly ChartMode[] = ["performance", "drawdown"];
-
-const CHART_LABELS: Record<ChartMode, string> = { performance: "Performance", drawdown: "Drawdown" };
 
 const ORDERS: readonly MoverOrder[] = ["pct", "amount"];
 
@@ -71,46 +68,45 @@ function Waiting({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
 }
 
 function ChartPanel({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
-    const [mode, setMode] = useState<ChartMode>("performance");
     const analysis = analyzer.analysis;
     const chart = analysis && performanceChart(analysis, analyzer.slots);
-    const deepest = analysis && deepestDrawdown(analysis);
 
     return (
         <div className="section panel pf-chart">
             <div className="chart-head">
-                <span className="kicker">{CHART_LABELS[mode]}</span>
-                <Switch name="pf-chart" options={CHART_MODES} labels={CHART_LABELS} value={mode} onChange={setMode} />
+                <span className="kicker">Performance</span>
             </div>
 
             {!analysis || !chart ? (
                 <Waiting analyzer={analyzer} />
             ) : analysis.days.length < 3 ? (
                 <div className="price-chart price-pending">One session is too short to chart</div>
-            ) : mode === "performance" ? (
+            ) : (
                 <div className="price-chart">
-                    <IndexChart label="Portfolio" points={chart.portfolio} series={chart.series} zero={100} />
+                    <IndexChart
+                        label="Portfolio"
+                        points={chart.portfolio}
+                        series={chart.series}
+                        guide={chart.benchmark}
+                        zero={100}
+                    />
                     <div className="trend-legend index-legend">
                         <span className="index-legend-key">
                             <i className="index-key" style={{ background: "var(--color-accent)" }} />
-                            Portfolio
+                            Portfolio {signedPercent(analysis.change.pct)}
                         </span>
+                        {analysis.benchmark && (
+                            <span className="index-legend-key">
+                                <i className="index-key dashed" />
+                                {analysis.benchmark.name} {signedPercent(analysis.benchmark.pct)}
+                            </span>
+                        )}
                         {chart.series.map((entry) => (
                             <span key={entry.symbol} className="index-legend-key">
                                 <i className="index-key" style={{ background: seriesColor(entry.slot) }} />
                                 {entry.symbol}
                             </span>
                         ))}
-                        {chart.series.length === 0 && <span>Tick holdings to compare them</span>}
-                    </div>
-                </div>
-            ) : (
-                <div className="price-chart">
-                    <IndexChart label="Below peak" points={drawdownChart(analysis)} zero={0} filled />
-                    <div className="trend-legend">
-                        {deepest
-                            ? `Deepest ${signedPercent(deepest.pct)} below its peak, on ${dayFormat.format(new Date(deepest.day))}`
-                            : "Never below its peak in this period"}
                     </div>
                 </div>
             )}
@@ -123,22 +119,22 @@ type RowProps = {
     order: MoverOrder;
     frame: BarFrame;
     slot: number;
-    locked: boolean;
+    note: string;
+    disabled: boolean;
     onToggle: (symbol: string) => void;
 };
 
-function MoverRow({ mover, order, frame, slot, locked, onToggle }: RowProps) {
+function MoverRow({ mover, order, frame, slot, note, disabled, onToggle }: RowProps) {
     const picked = slot >= 0;
     const measure = moverMeasure(mover, order);
     const span = measure === null ? null : barSpan(measure, frame);
-    const note = mover.pct === null ? "No market price" : mover.since ? `since ${dayFormat.format(new Date(mover.since))}` : "";
 
     return (
         <label className={`mover-row ${picked ? "picked" : ""}`}>
             <input
                 type="checkbox"
                 checked={picked}
-                disabled={mover.pct === null || (locked && !picked)}
+                disabled={disabled}
                 style={picked ? { accentColor: seriesColor(slot) } : undefined}
                 onChange={() => onToggle(mover.symbol)}
             />
@@ -163,7 +159,9 @@ function MoverRow({ mover, order, frame, slot, locked, onToggle }: RowProps) {
 }
 
 function MoversPanel({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
-    const frame = barFrame(analyzer.movers.map((mover) => moverMeasure(mover, analyzer.order)));
+    const bought = analyzer.basis === "bought";
+    const frame = barFrame(analyzer.rows.map((mover) => moverMeasure(mover, analyzer.order)));
+    const priced = new Set(analyzer.movers.filter((mover) => mover.pct !== null).map((mover) => mover.symbol));
 
     return (
         <div className="section panel pf-movers">
@@ -178,28 +176,50 @@ function MoversPanel({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
                 />
             </div>
 
+            <div className="ranges">
+                {MOVER_BASES.map((basis) => (
+                    <button
+                        key={basis}
+                        className={`tag range-chip ${analyzer.basis === basis ? "selected" : ""}`}
+                        aria-pressed={analyzer.basis === basis}
+                        onClick={() => analyzer.setBasis(basis)}
+                    >
+                        {MOVER_BASIS_LABELS[basis]}
+                    </button>
+                ))}
+            </div>
+
             {analyzer.analysis ? (
                 <div className="mover-rows">
-                    {analyzer.movers.map((mover) => (
-                        <MoverRow
-                            key={mover.symbol}
-                            mover={mover}
-                            order={analyzer.order}
-                            frame={frame}
-                            slot={analyzer.slots.indexOf(mover.symbol)}
-                            locked={analyzer.full}
-                            onToggle={analyzer.toggle}
-                        />
-                    ))}
+                    {analyzer.rows.map((mover) => {
+                        const slot = analyzer.slots.indexOf(mover.symbol);
+                        const note = !priced.has(mover.symbol)
+                            ? "No market price"
+                            : mover.pct === null
+                              ? "No cost recorded"
+                              : mover.since
+                                ? `since ${dayFormat.format(new Date(mover.since))}`
+                                : "";
+
+                        return (
+                            <MoverRow
+                                key={mover.symbol}
+                                mover={mover}
+                                order={analyzer.order}
+                                frame={frame}
+                                slot={slot}
+                                note={note}
+                                disabled={!priced.has(mover.symbol) || (analyzer.full && slot < 0)}
+                                onToggle={analyzer.toggle}
+                            />
+                        );
+                    })}
                 </div>
             ) : (
                 <Waiting analyzer={analyzer} />
             )}
 
-            <p className="pf-note">
-                Percent is the price move over the period. Amount is what the holding added to your portfolio while
-                you held it.
-            </p>
+            {bought && <p className="pf-note">Compares what each holding is worth now with what you paid for it.</p>}
         </div>
     );
 }
@@ -239,7 +259,7 @@ function WhyPanel({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
     );
 }
 
-function AllocationPanel({ holdings }: { holdings: readonly Holding[] }) {
+function AllocationPanel({ holdings, analyzer }: { holdings: readonly Holding[]; analyzer: PortfolioAnalyzerState }) {
     const [by, setBy] = useState<AllocationKey>("holding");
 
     return (
@@ -248,7 +268,16 @@ function AllocationPanel({ holdings }: { holdings: readonly Holding[] }) {
                 <span className="kicker">Allocation</span>
                 <Switch name="pf-allocation" options={ALLOCATION_KEYS} labels={ALLOCATION_LABELS} value={by} onChange={setBy} />
             </div>
-            <Allocation holdings={holdings} by={by} />
+            {by === "holding" && analyzer.analysis ? (
+                <>
+                    <BubbleCloud analyzer={analyzer} />
+                    <p className="pf-note">
+                        Bigger and more solid means you hold more. Blue rose over the period, red fell, grey barely moved. Click a bubble to tick it.
+                    </p>
+                </>
+            ) : (
+                <Allocation holdings={holdings} by={by} />
+            )}
         </div>
     );
 }
@@ -256,6 +285,7 @@ function AllocationPanel({ holdings }: { holdings: readonly Holding[] }) {
 export function PortfolioTab() {
     const holdings = useHoldings();
     const analyzer = usePortfolioAnalyzer(useState(INITIAL_ANALYZER));
+    const navigate = useNavigate();
 
     if (holdings.isPending) return <div className="tab-content">Loading…</div>;
     if (holdings.isError) return <div className="tab-content">Could not load holdings</div>;
@@ -266,6 +296,10 @@ export function PortfolioTab() {
     return (
         <div className="tab-content">
             <div className={`home pf ${analyzer.updating ? "updating" : ""}`}>
+                <button className="btn btn-ghost pf-back" onClick={() => navigate("accounts")}>
+                    <ChevronLeft size={16} strokeWidth={1.5} aria-hidden />
+                    Accounts
+                </button>
                 <div className="pf-head">
                     <div className="summary">
                         <span className="kicker">Portfolio</span>
@@ -296,7 +330,7 @@ export function PortfolioTab() {
                 <div className="pf-body">
                     <div className="pf-col pf-side">
                         <MoversPanel analyzer={analyzer} />
-                        <AllocationPanel holdings={holdings.data} />
+                        <AllocationPanel holdings={holdings.data} analyzer={analyzer} />
                     </div>
                     <div className="pf-col pf-main">
                         <ChartPanel analyzer={analyzer} />

@@ -10,6 +10,7 @@ export type ChartSeries = {
 export type PerformanceChart = {
     portfolio: LinePoint[];
     series: ChartSeries[];
+    benchmark?: { name: string; points: LinePoint[] };
 };
 
 function pointsOf(analysis: Pick<PortfolioAnalysis, "days">, values: readonly number[]): LinePoint[] {
@@ -17,7 +18,7 @@ function pointsOf(analysis: Pick<PortfolioAnalysis, "days">, values: readonly nu
 }
 
 export function performanceChart(
-    analysis: Pick<PortfolioAnalysis, "days" | "portfolio" | "lines">,
+    analysis: Pick<PortfolioAnalysis, "days" | "portfolio" | "lines" | "benchmark">,
     slots: readonly (string | null)[],
 ): PerformanceChart {
     const lines = new Map(analysis.lines.map((line) => [line.symbol, line.values]));
@@ -28,11 +29,10 @@ export function performanceChart(
             const values = symbol ? lines.get(symbol) : undefined;
             return symbol && values ? [{ symbol, slot, points: pointsOf(analysis, values) }] : [];
         }),
+        ...(analysis.benchmark
+            ? { benchmark: { name: analysis.benchmark.name, points: pointsOf(analysis, analysis.benchmark.values) } }
+            : {}),
     };
-}
-
-export function drawdownChart(analysis: Pick<PortfolioAnalysis, "days" | "drawdown">): LinePoint[] {
-    return pointsOf(analysis, analysis.drawdown);
 }
 
 export function percentTick(step: number): (value: number) => string {

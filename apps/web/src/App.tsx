@@ -1,9 +1,9 @@
-import { signOut, useDisplayCurrency, useHoldings, useSession } from "@lofit/api";
+import { signOut, useDisplayCurrency, useSession } from "@lofit/api";
 import { isCurrency } from "@lofit/domain";
 import type { Currency } from "@lofit/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { ChartLine, ChartPie, Eye, EyeOff, LogOut, Plus, Receipt, Settings, WalletCards } from "lucide-react";
+import { ChartPie, Eye, EyeOff, LogOut, Plus, Receipt, Settings, WalletCards } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import "./App.css";
 import { EntrySheet } from "./components/entrySheet";
@@ -31,15 +31,12 @@ type Tab = {
     Component: React.FC;
 };
 
-const LEDGER_TABS = {
+type Section = Exclude<TabName, "portfolio">;
+
+const TABS: Record<Section, Tab> = {
     netWorth: { label: "Net worth", Icon: ChartPie, Component: NetWorthTab },
     accounts: { label: "Accounts", Icon: WalletCards, Component: AccountsTab },
     spending: { label: "Spending", Icon: Receipt, Component: SpendingTab },
-} satisfies Partial<Record<TabName, Tab>>;
-
-const TABS: Record<TabName, Tab> = {
-    ...LEDGER_TABS,
-    portfolio: { label: "Portfolio", Icon: ChartLine, Component: PortfolioTab },
 };
 
 const TOAST_MS = 1000;
@@ -47,14 +44,12 @@ const TOAST_MS = 1000;
 function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
     const queryClient = useQueryClient();
     const currency = useDisplayCurrency(signedUpWith);
-    const [chosenTab, setCurrentTab] = useState<TabName>("netWorth");
-    const invested = (useHoldings().data?.length ?? 0) > 0;
-    const tabs: Partial<Record<TabName, Tab>> = invested ? TABS : LEDGER_TABS;
-    const currentTab = tabs[chosenTab] ? chosenTab : "netWorth";
+    const [page, setCurrentTab] = useState<TabName>("netWorth");
+    const currentTab: Section = page === "portfolio" ? "accounts" : page;
     const [sheetOpen, setSheetOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [toast, setToast] = useState<{ message: string; action?: ToastAction } | null>(null);
-    const ActiveTab = TABS[currentTab].Component;
+    const ActiveTab = page === "portfolio" ? PortfolioTab : TABS[currentTab].Component;
     const desktop = useDesktop();
     const hidden = useAmountsHidden();
     const HideIcon = hidden ? EyeOff : Eye;
@@ -96,7 +91,7 @@ function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
                 <main className="main-container">
                     {desktop ? (
                         <Sidebar
-                            items={tabs}
+                            items={TABS}
                             current={currentTab}
                             onSelect={setCurrentTab}
                             onAdd={() => setSheetOpen(true)}
@@ -135,7 +130,7 @@ function AppShell({ signedUpWith }: { signedUpWith: Currency }) {
                     <ActiveTab key={currency} />
                     {!desktop && (
                         <div className="tabs">
-                            {Object.entries(tabs).map(([name, tab]) => (
+                            {Object.entries(TABS).map(([name, tab]) => (
                                 <TabButton
                                     key={name}
                                     title={tab.label}
