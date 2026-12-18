@@ -28,6 +28,7 @@ import { env } from "../env";
 
 export const MCP_RESOURCE = `${env.baseUrl}/mcp`;
 export const READ_SCOPE = "lofit:read";
+export const TRIPS_SCOPE = "lofit:trips";
 
 export const auth = betterAuth({
     appName: "lofit",
@@ -109,9 +110,9 @@ export const auth = betterAuth({
         oauthProvider({
             loginPage: `${env.webUrl}/consent`,
             consentPage: `${env.webUrl}/consent`,
-            scopes: ["offline_access", READ_SCOPE],
+            scopes: ["offline_access", READ_SCOPE, TRIPS_SCOPE],
             grantTypes: ["authorization_code", "refresh_token"],
-            resources: [{ identifier: MCP_RESOURCE, name: "lofit", allowedScopes: ["offline_access", READ_SCOPE] }],
+            resources: [{ identifier: MCP_RESOURCE, name: "lofit", allowedScopes: ["offline_access", READ_SCOPE, TRIPS_SCOPE] }],
             clientRegistrationDefaultResources: [MCP_RESOURCE],
             allowDynamicClientRegistration: true,
             allowUnauthenticatedClientRegistration: true,

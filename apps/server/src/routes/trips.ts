@@ -87,11 +87,12 @@ async function assemble(rows: readonly TripRow[]): Promise<Trip[]> {
         if (row.settledAt) trip.settledAt = row.settledAt.toISOString();
         if (row.shareToken) trip.shareToken = row.shareToken;
         if (row.editToken) trip.editToken = row.editToken;
+        if (row.managedBy) trip.managedBy = row.managedBy;
         return trip;
     });
 }
 
-async function tripOf(userId: string, id: string): Promise<Trip> {
+export async function tripOf(userId: string, id: string): Promise<Trip> {
     const rows = await db
         .select()
         .from(trips)
@@ -102,7 +103,7 @@ async function tripOf(userId: string, id: string): Promise<Trip> {
     return trip;
 }
 
-async function context(userId: string, id: string) {
+export async function context(userId: string, id: string) {
     const [row] = await db
         .select()
         .from(trips)
@@ -121,9 +122,16 @@ async function context(userId: string, id: string) {
     return { row, members, self, owned, tripAccounts: new Set(tripAccounts.map((one) => one.id)) };
 }
 
-type Context = Awaited<ReturnType<typeof context>>;
+export type Context = Awaited<ReturnType<typeof context>>;
+
+function unmanaged(trip: Context): void {
+    if (trip.row.managedBy) {
+        throw new HTTPException(409, { message: `This is managed in ${trip.row.managedBy}; change it there` });
+    }
+}
 
 function open(trip: Context): void {
+    unmanaged(trip);
     if (trip.row.settledAt) throw new HTTPException(409, { message: "This is settled; reopen it first" });
 }
 
@@ -176,7 +184,7 @@ async function expenseEntries(
     return Promise.all(entries.map((entry) => booked(entry, trip.owned, display)));
 }
 
-async function expensePlan(trip: Context, draft: ExpenseDraft, display: string) {
+export async function expensePlan(trip: Context, draft: ExpenseDraft, display: string) {
     known(trip.members, [draft.paidBy, ...draft.shares]);
     const accountId = draft.paidBy === trip.self.id ? payingAccount(trip, draft.accountId) : undefined;
     const paid = draft.currency ?? trip.row.currency;
@@ -202,7 +210,7 @@ async function expensePlan(trip: Context, draft: ExpenseDraft, display: string) 
     };
 }
 
-async function paymentEntries(trip: Context, draft: PaymentDraft, display: string): Promise<Booked[]> {
+export async function paymentEntries(trip: Context, draft: PaymentDraft, display: string): Promise<Booked[]> {
     known(trip.members, [draft.from, draft.to]);
     const paying = draft.from === trip.self.id;
     if (!paying && draft.to !== trip.self.id) return [];
@@ -243,20 +251,20 @@ const MAX_EXPENSES = 1000;
 const MAX_PAYMENTS = 1000;
 const MAX_PEOPLE = 30;
 
-type ExpensePlan = Awaited<ReturnType<typeof expensePlan>>;
+export type ExpensePlan = Awaited<ReturnType<typeof expensePlan>>;
 
-async function createExpense(trip: Context, plan: ExpensePlan, addedBy?: string): Promise<void> {
+export async function createExpense(trip: Context, plan: ExpensePlan, addedBy?: string, itemId?: string): Promise<void> {
     const { id, userId } = trip.row;
     await db.transaction(async (tx) => {
         const [expense] = await tx
             .insert(tripExpenses)
-            .values({ ...plan.values, tripId: id, userId, addedBy: addedBy ?? null })
+            .values({ ...plan.values, ...(itemId ? { id: itemId } : {}), tripId: id, userId, addedBy: addedBy ?? null })
             .returning({ id: tripExpenses.id });
         await recordAll(tx, userId, plan.entries, { tripId: id, tripExpenseId: expense!.id });
     });
 }
 
-async function replaceExpense(trip: Context, itemId: string, plan: ExpensePlan): Promise<void> {
+export async function replaceExpense(trip: Context, itemId: string, plan: ExpensePlan): Promise<void> {
     const { id, userId } = trip.row;
     await db.transaction(async (tx) => {
         const [expense] = await tx
@@ -271,7 +279,7 @@ async function replaceExpense(trip: Context, itemId: string, plan: ExpensePlan):
     });
 }
 
-async function removeExpense(trip: Context, itemId: string): Promise<void> {
+export async function removeExpense(trip: Context, itemId: string): Promise<void> {
     const { id, userId } = trip.row;
     await db.transaction(async (tx) => {
         await unrecord(tx, userId, eq(transactions.tripExpenseId, itemId));
@@ -283,8 +291,25 @@ async function removeExpense(trip: Context, itemId: string): Promise<void> {
     });
 }
 
-async function recordAll(tx: Tx, userId: string, entries: readonly Booked[], link: TripLink): Promise<void> {
+export async function recordAll(tx: Tx, userId: string, entries: readonly Booked[], link: TripLink): Promise<void> {
     for (const entry of entries) await record(tx, userId, entry, link);
+}
+
+export async function openTripAccount(tx: Tx, userId: string, name: string, currency: string): Promise<{ id: string }> {
+    const [group] = await tx
+        .select({ id: groups.id })
+        .from(groups)
+        .where(eq(groups.userId, userId))
+        .orderBy(asc(groups.invests), asc(groups.position))
+        .limit(1);
+    if (!group) throw new HTTPException(422, { message: "Add an account group first" });
+
+    const [account] = await tx
+        .insert(accounts)
+        .values({ userId, name, subtitle: "Shared expense", groupId: group.id, balance: cents(0), currency, provenance: "manual" })
+        .returning({ id: accounts.id });
+    if (!account) throw new Error("Opening the shared-expense account returned no row.");
+    return account;
 }
 
 function newToken(): string {
@@ -319,31 +344,12 @@ export const tripsRoute = new Hono<AuthEnv>()
         const userId = c.var.userId;
 
         const id = await db.transaction(async (tx) => {
-            const [group] = await tx
-                .select({ id: groups.id })
-                .from(groups)
-                .where(eq(groups.userId, userId))
-                .orderBy(asc(groups.invests), asc(groups.position))
-                .limit(1);
-            if (!group) throw new HTTPException(422, { message: "Add an account group first" });
-
             const currency = draft.currency ?? c.var.currency;
-            const [account] = await tx
-                .insert(accounts)
-                .values({
-                    userId,
-                    name: draft.name,
-                    subtitle: "Shared expense",
-                    groupId: group.id,
-                    balance: cents(0),
-                    currency,
-                    provenance: "manual",
-                })
-                .returning({ id: accounts.id });
+            const account = await openTripAccount(tx, userId, draft.name, currency);
 
             const [created] = await tx
                 .insert(trips)
-                .values({ userId, name: draft.name, currency, accountId: account!.id })
+                .values({ userId, name: draft.name, currency, accountId: account.id })
                 .returning({ id: trips.id });
 
             await tx.insert(tripMembers).values(
@@ -366,6 +372,7 @@ export const tripsRoute = new Hono<AuthEnv>()
         const userId = c.var.userId;
         const patch = c.req.valid("json");
         const trip = await context(userId, id);
+        if (patch.name || patch.settled !== undefined || patch.editable) unmanaged(trip);
 
         await db.transaction(async (tx) => {
             await tx
@@ -564,7 +571,7 @@ async function sharedView(token: string): Promise<SharedTrip> {
         expenses: trip.expenses.map(({ accountId: _account, tagIds: _tags, ...expense }) => expense),
         payments: trip.payments.map(({ accountId: _account, ...payment }) => payment),
         ...(trip.settledAt ? { settledAt: trip.settledAt } : {}),
-        canEdit,
+        canEdit: canEdit && !found.row.managedBy,
     };
 }
 

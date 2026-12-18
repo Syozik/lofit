@@ -301,7 +301,7 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
     const account = accountId || accounts[0]?.id || OUTSIDE;
     const through = account === OUTSIDE ? { outside: true } : { accountId: account };
     const involves = (step: TripTransfer) => step.from === self || step.to === self;
-    const settled = trip.settledAt !== undefined;
+    const settled = trip.settledAt !== undefined || trip.managedBy !== undefined;
     const error = pay.error ?? undo.error ?? confirm.error;
     const keyOf = (step: TripTransfer) => `${step.from}-${step.to}`;
     const amountOf = (step: TripTransfer) => amounts[keyOf(step)] ?? (step.amount / 100).toFixed(2);
@@ -459,7 +459,8 @@ export function TripSheet({ tripId, onClose }: Props) {
 
     const self = trip.members.find((member) => member.self);
     const balances = tripBalances(trip);
-    const settled = trip.settledAt !== undefined;
+    const managed = trip.managedBy !== undefined;
+    const settled = trip.settledAt !== undefined || managed;
     const standing = self ? (balances.get(self.id) ?? (0 as Cents)) : (0 as Cents);
     const error = update.error ?? addMember.error ?? removeTrip.error;
 
@@ -482,7 +483,7 @@ export function TripSheet({ tripId, onClose }: Props) {
     }
 
     return (
-        <Sheet title={trip.name} note={settled ? "Settled" : `${trip.members.length} people`} onClose={onClose}>
+        <Sheet title={trip.name} note={managed ? `Managed in ${trip.managedBy}` : settled ? "Settled" : `${trip.members.length} people`} onClose={onClose}>
             <View style={styles.section}>
                 <View style={styles.line}>
                     <Text style={[styles.lineText, styles.quiet]}>Total</Text>
@@ -591,18 +592,23 @@ export function TripSheet({ tripId, onClose }: Props) {
                     busy={update.isPending}
                     onToggle={(shared) => update.mutate({ id: trip.id, patch: { shared } })}
                 />
-                <ShareLink
+                {!managed && <ShareLink
                     create="Create a link friends can edit"
                     hint="Anyone with this link can also join, add expenses, change the ones you didn't pay and record payments. Their expenses count in your spending straight away; payments to or from you wait for your confirmation."
                     token={trip.editToken}
                     busy={update.isPending}
                     onToggle={(editable) => update.mutate({ id: trip.id, patch: { editable } })}
-                />
+                />}
             </View>
 
             {error && <Text style={styles.error}>{error.message}</Text>}
 
-            {confirming ? (
+            {managed ? (
+                <Text style={styles.hint}>
+                    This comes from {trip.managedBy}, so expenses and payments are changed there. To edit it here, stop
+                    tracking the trip in {trip.managedBy}.
+                </Text>
+            ) : confirming ? (
                 <View style={styles.section}>
                     <Text style={styles.hint}>
                         Deleting {trip.name} removes its expenses and payments from your accounts and spending.

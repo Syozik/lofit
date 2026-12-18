@@ -204,6 +204,20 @@
       "when": 1797540742862,
       "tag": "0028_insights",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797603751534,
+      "tag": "0029_lovia_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797604073771,
+      "tag": "0030_link_scope",
+      "breakpoints": true
     }
   ]
 }

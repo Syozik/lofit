@@ -469,6 +469,7 @@ export const trips = pgTable(
         accountId: uuid("account_id").notNull(),
         shareToken: text("share_token").unique(),
         editToken: text("edit_token").unique(),
+        managedBy: text("managed_by"),
         settledAt: instant("settled_at"),
         createdAt: instant("created_at").notNull().defaultNow(),
     },

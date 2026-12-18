@@ -286,6 +286,43 @@ export const tripPaymentSchema = z
     .refine((payment) => payment.from !== payment.to, "A payment needs two different people")
     .refine((payment) => !(payment.outside && payment.accountId), "A payment outside lofit has no account");
 
+export const linkTripSchema = z.object({
+    name: z.string().trim().min(1).max(100),
+    accountId: z.uuid(),
+    members: z
+        .array(z.object({ id: z.uuid(), name: personNameSchema, self: z.boolean() }))
+        .min(1)
+        .max(MAX_TRIP_PEOPLE)
+        .refine((members) => members.filter((member) => member.self).length === 1, "Exactly one person is you"),
+    expenses: z
+        .array(
+            z.object({
+                id: z.uuid(),
+                name: z.string().trim().min(1).max(200),
+                amount: positiveCentsSchema,
+                paidBy: z.uuid(),
+                shares: z
+                    .array(z.uuid())
+                    .min(1)
+                    .max(MAX_TRIP_PEOPLE)
+                    .refine((ids) => new Set(ids).size === ids.length, "The same person twice"),
+                occurredAt: instantSchema,
+            }),
+        )
+        .max(1000),
+    payments: z
+        .array(
+            z.object({
+                id: z.uuid(),
+                from: z.uuid(),
+                to: z.uuid(),
+                amount: positiveCentsSchema,
+                occurredAt: instantSchema,
+            }),
+        )
+        .max(1000),
+});
+
 export const tripConfirmSchema = z
     .object({ accountId: z.uuid().optional(), outside: z.boolean().optional() })
     .refine((choice) => Boolean(choice.accountId) !== Boolean(choice.outside), "Pick an account or settle outside lofit");

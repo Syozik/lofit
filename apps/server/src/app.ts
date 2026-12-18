@@ -22,6 +22,7 @@ import { settingsRoute } from "./routes/settings";
 import { snapshotsRoute } from "./routes/snapshots";
 import { tagsRoute } from "./routes/tags";
 import { transactionsRoute } from "./routes/transactions";
+import { linkRoute } from "./routes/link";
 import { sharedTripsRoute, tripsRoute } from "./routes/trips";
 
 const resources = new Hono<AuthEnv>()
@@ -54,6 +55,7 @@ export const app = new Hono()
         return c.json({ ok: true });
     })
     .route("/shared-trips", sharedTripsRoute)
+    .route("/link", linkRoute)
     .route("/", resources);
 
 app.onError((error, c) => {

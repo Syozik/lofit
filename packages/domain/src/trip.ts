@@ -42,6 +42,7 @@ export interface Trip {
     settledAt?: string;
     shareToken?: string;
     editToken?: string;
+    managedBy?: string;
 }
 
 export type SharedTrip = Omit<Trip, "id" | "accountId" | "shareToken" | "editToken"> & { canEdit: boolean };

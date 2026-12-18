@@ -368,7 +368,7 @@ function SettleUp({ trip, plan }: { trip: Trip; plan: readonly TripTransfer[] })
     const through = account === OUTSIDE ? { outside: true } : { accountId: account };
     const involved =
         plan.some((step) => step.from === self || step.to === self) || trip.payments.some((payment) => payment.pending);
-    const settled = trip.settledAt !== undefined;
+    const settled = trip.settledAt !== undefined || trip.managedBy !== undefined;
     const error = pay.error ?? undo.error ?? confirm.error;
     const keyOf = (step: TripTransfer) => `${step.from}-${step.to}`;
     const amountOf = (step: TripTransfer) => amounts[keyOf(step)] ?? (step.amount / 100).toFixed(2);
@@ -596,7 +596,8 @@ export function TripSheet({ tripId, onClose }: Props) {
     const self = trip.members.find((member) => member.self);
     const balances = tripBalances(trip);
     const plan = settlePlan(balances);
-    const settled = trip.settledAt !== undefined;
+    const managed = trip.managedBy !== undefined;
+    const settled = trip.settledAt !== undefined || managed;
     const standing = self ? (balances.get(self.id) ?? (0 as Cents)) : (0 as Cents);
     const error = update.error ?? addMember.error ?? removeTrip.error;
 
@@ -623,7 +624,7 @@ export function TripSheet({ tripId, onClose }: Props) {
             <div className="sheet-head">
                 <h4 className="sheet-title">{trip.name}</h4>
                 <span className="sheet-note">
-                    {settled ? "Settled" : `${trip.members.length} people`}
+                    {managed ? `Managed in ${trip.managedBy}` : settled ? "Settled" : `${trip.members.length} people`}
                 </span>
             </div>
 
@@ -705,19 +706,26 @@ export function TripSheet({ tripId, onClose }: Props) {
                         busy={update.isPending}
                         onToggle={(shared) => update.mutate({ id: trip.id, patch: { shared } })}
                     />
-                    <ShareLink
-                        create="Create a link friends can edit"
-                        hint="Anyone with this link can also join, add expenses, change the ones you didn't pay and record payments. Their expenses count in your spending straight away; payments to or from you wait for your confirmation."
-                        token={trip.editToken}
-                        busy={update.isPending}
-                        onToggle={(editable) => update.mutate({ id: trip.id, patch: { editable } })}
-                    />
+                    {!managed && (
+                        <ShareLink
+                            create="Create a link friends can edit"
+                            hint="Anyone with this link can also join, add expenses, change the ones you didn't pay and record payments. Their expenses count in your spending straight away; payments to or from you wait for your confirmation."
+                            token={trip.editToken}
+                            busy={update.isPending}
+                            onToggle={(editable) => update.mutate({ id: trip.id, patch: { editable } })}
+                        />
+                    )}
                 </div>
             </div>
 
             {error && <span className="gate-error">{error.message}</span>}
 
-            {confirming ? (
+            {managed ? (
+                <span className="sheet-note">
+                    This comes from {trip.managedBy}, so expenses and payments are changed there. To edit it here, stop
+                    tracking the trip in {trip.managedBy}.
+                </span>
+            ) : confirming ? (
                 <div className="trip-section">
                     <span className="sheet-warning">
                         Deleting {trip.name} removes its expenses and payments from your accounts and spending.
