@@ -1671,6 +1671,10 @@
     color: var(--color-neutral-600);
 }
 
+.gate-note a {
+    color: inherit;
+}
+
 .gate-card .field > span {
     display: block;
     font-size: 12px;
@@ -3664,7 +3668,7 @@
     padding: 0;
     list-style: none;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 0 40px;
 }
 

@@ -333,25 +333,26 @@ function Join({ token, trip, onJoined }: { token: string; trip: Shared; onJoined
                         {member.name}
                     </button>
                 ))}
-                <span className="sheet-new-group">
-                    <input
-                        autoComplete="off"
-                        className="input sheet-new-tag"
-                        placeholder="Not listed? Your name"
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        onKeyDown={(event) => {
-                            if (event.key === "Enter") add();
-                        }}
-                    />
-                    {name.trim() && (
-                        <button className="btn btn-ghost" disabled={join.isPending} onClick={add}>
-                            Join
-                        </button>
-                    )}
-                </span>
             </div>
             <span className="sheet-hint">Pick your name to add what you paid for.</span>
+            <label className="sheet-new-group sheet-hint">
+                Not listed?
+                <input
+                    autoComplete="off"
+                    className="input sheet-new-tag"
+                    placeholder="Your name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter") add();
+                    }}
+                />
+                {name.trim() && (
+                    <button className="btn btn-ghost" disabled={join.isPending} onClick={add}>
+                        Join
+                    </button>
+                )}
+            </label>
             {join.isError && <span className="gate-error">{join.error.message}</span>}
         </div>
     );
@@ -512,7 +513,9 @@ export function SharedTrip({ token }: { token: string }) {
                         )}
                     </div>
 
-                    <span className="gate-note">Shared from lofit</span>
+                    <span className="gate-note">
+                        Shared from <a href="/about">lofit</a>
+                    </span>
                 </div>
             </div>
 
