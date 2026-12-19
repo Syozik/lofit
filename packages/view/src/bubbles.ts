@@ -126,3 +126,28 @@ export function mixHex(from: string, to: string, share: number): string {
     const mixed = start.map((channel, at) => Math.round(channel + ((end[at] ?? channel) - channel) * share));
     return `#${mixed.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 }
+
+export type Zoom = { scale: number; x: number; y: number };
+
+export const NO_ZOOM: Zoom = { scale: 1, x: 0, y: 0 };
+
+const MAX_ZOOM = 6;
+
+function within(zoom: Zoom, width: number, height: number): Zoom {
+    const scale = Math.min(Math.max(zoom.scale, 1), MAX_ZOOM);
+    return {
+        scale,
+        x: Math.min(0, Math.max(width * (1 - scale), zoom.x)),
+        y: Math.min(0, Math.max(height * (1 - scale), zoom.y)),
+    };
+}
+
+export function zoomBy(zoom: Zoom, factor: number, atX: number, atY: number, width: number, height: number): Zoom {
+    const scale = Math.min(Math.max(zoom.scale * factor, 1), MAX_ZOOM);
+    const grow = scale / zoom.scale;
+    return within({ scale, x: atX - (atX - zoom.x) * grow, y: atY - (atY - zoom.y) * grow }, width, height);
+}
+
+export function panBy(zoom: Zoom, dx: number, dy: number, width: number, height: number): Zoom {
+    return within({ scale: zoom.scale, x: zoom.x + dx, y: zoom.y + dy }, width, height);
+}

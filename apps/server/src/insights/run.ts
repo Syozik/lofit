@@ -1,5 +1,5 @@
 import type { Insight } from "@lofit/domain";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { db } from "../db/client";
 import { holdings, insights } from "../db/schema";
@@ -14,6 +14,7 @@ import type { Subject } from "./explain";
 const INSIGHTS_PER_DAY = 20;
 const AT_ONCE = 3;
 const STALE_MS = 6 * 60_000;
+const KEPT = 300;
 
 const LIMIT_MESSAGE = "That's today's limit for news analysis. Try again tomorrow.";
 
@@ -22,6 +23,7 @@ type Row = typeof holdings.$inferSelect;
 function toInsight(row: typeof insights.$inferSelect): Insight {
     const stalled = row.status === "pending" && Date.now() - row.requestedAt.getTime() > STALE_MS;
     const insight: Insight = {
+        id: row.id,
         symbol: row.symbol,
         name: row.name,
         range: row.range,
@@ -42,7 +44,12 @@ function toInsight(row: typeof insights.$inferSelect): Insight {
 }
 
 export async function listInsights(userId: string): Promise<Insight[]> {
-    const rows = await db.select().from(insights).where(eq(insights.userId, userId));
+    const rows = await db
+        .select()
+        .from(insights)
+        .where(eq(insights.userId, userId))
+        .orderBy(desc(insights.requestedAt))
+        .limit(KEPT);
     return rows.map(toInsight);
 }
 
@@ -50,33 +57,30 @@ async function nativeMove(
     row: Row,
     request: AnalysisRequest,
     base: string,
-): Promise<{ pct: number; currency: string } | null> {
+): Promise<{ pct: number; currency: string; from: string } | null> {
     if (!row.quote) return null;
     const native = row.nativePrice ?? 0;
 
     if (request.range === "1d") {
         if (!row.previousClose || native <= 0) return null;
-        return { pct: (native / row.previousClose - 1) * 100, currency: row.currency ?? base };
+        return { pct: (native / row.previousClose - 1) * 100, currency: row.currency ?? base, from: requestedWindow(request).from };
     }
 
     const window = requestedWindow(request);
     const history = await priceHistory(row.quote, row.heldSince, base);
     const points = history?.points ?? [];
-    const before = points.filter((point) => point.day <= window.from);
+    const from = row.heldSince > window.from ? row.heldSince : window.from;
+    const before = points.filter((point) => point.day <= from);
     const within = points.filter((point) => point.day <= window.to);
     const start = before[before.length - 1] ?? points[0];
     const end = window.to === today() && native > 0 ? native : within[within.length - 1]?.price;
     if (!history || !start || !end || start.price <= 0) return null;
 
-    return { pct: (end / start.price - 1) * 100, currency: history.currency };
+    return { pct: (end / start.price - 1) * 100, currency: history.currency, from };
 }
 
-async function settle(userId: string, subject: Subject, requestedAt: Date): Promise<void> {
-    const asked = and(
-        eq(insights.userId, userId),
-        eq(insights.symbol, subject.symbol),
-        eq(insights.requestedAt, requestedAt),
-    );
+async function settle(subject: Subject, id: string): Promise<void> {
+    const asked = eq(insights.id, id);
 
     try {
         const explained = await explain(subject, today());
@@ -87,11 +91,11 @@ async function settle(userId: string, subject: Subject, requestedAt: Date): Prom
     }
 }
 
-async function settleAll(userId: string, subjects: readonly Subject[], requestedAt: Date): Promise<void> {
-    const waiting = [...subjects];
+async function settleAll(asked: readonly { subject: Subject; id: string }[]): Promise<void> {
+    const waiting = [...asked];
     const worker = async () => {
-        for (let subject = waiting.shift(); subject; subject = waiting.shift()) {
-            await settle(userId, subject, requestedAt);
+        for (let next = waiting.shift(); next; next = waiting.shift()) {
+            await settle(next.subject, next.id);
         }
     };
     await Promise.all(Array.from({ length: Math.min(AT_ONCE, waiting.length) }, worker));
@@ -126,7 +130,7 @@ export async function requestInsights(
                         quote: row.quote,
                         currency: move.currency,
                         movePct: Math.round(move.pct * 100) / 100,
-                        from: window.from,
+                        from: move.from,
                         to: window.to,
                         session: request.range === "1d",
                     },
@@ -141,9 +145,12 @@ export async function requestInsights(
     spend(`insights:${userId}`, INSIGHTS_PER_DAY, 86_400_000, LIMIT_MESSAGE, subjects.length);
 
     const requestedAt = new Date();
-    const saved = await Promise.all(
-        subjects.map(async (subject) => {
-            const asked = {
+    const saved = await db
+        .insert(insights)
+        .values(
+            subjects.map((subject) => ({
+                userId,
+                symbol: subject.symbol,
                 name: subject.name,
                 range: request.range,
                 fromDay: subject.from,
@@ -151,22 +158,16 @@ export async function requestInsights(
                 movePct: subject.movePct,
                 currency: subject.currency,
                 status: "pending" as const,
-                summary: null,
-                outlook: null,
-                confidence: null,
-                drivers: [],
                 requestedAt,
-            };
-            const [row] = await db
-                .insert(insights)
-                .values({ userId, symbol: subject.symbol, ...asked })
-                .onConflictDoUpdate({ target: [insights.userId, insights.symbol], set: asked })
-                .returning();
-            return row;
-        }),
-    );
+            })),
+        )
+        .returning();
 
-    void settleAll(userId, subjects, requestedAt).catch((error: unknown) => console.error("insights failed", error));
+    const asked = saved.flatMap((row) => {
+        const subject = subjects.find((one) => one.symbol === row.symbol);
+        return subject ? [{ subject, id: row.id }] : [];
+    });
+    void settleAll(asked).catch((error: unknown) => console.error("insights failed", error));
 
-    return saved.flatMap((row) => (row ? [toInsight(row)] : []));
+    return saved.map(toInsight);
 }

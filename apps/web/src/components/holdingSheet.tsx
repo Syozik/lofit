@@ -20,7 +20,9 @@ import {
     tradeNote,
     tradeUnits,
 } from "@lofit/view";
+import { LIST_PAGE } from "@lofit/view";
 import { useState } from "react";
+import { ShowMore } from "./showMore";
 import { useDesktop } from "../useDesktop";
 import { PriceChart } from "./priceChart";
 import { Sheet } from "./sheet";
@@ -65,6 +67,7 @@ export function HoldingSheet({ holding, accountName, buy, onClose, onDone }: Pro
     const [boughtUnits, setBoughtUnits] = useState(buy ? String(buy.quantity) : "");
     const [boughtPrice, setBoughtPrice] = useState(buy ? (buy.price / 100).toFixed(2) : "");
     const [boughtDay, setBoughtDay] = useState(buy?.day ?? "");
+    const [listed, setListed] = useState(LIST_PAGE);
 
     const buys = (trades.data ?? []).filter((trade) => trade.side === "buy").map((trade) => trade.day);
     const pending = update.isPending || sell.isPending || remove.isPending || undo.isPending || change.isPending;
@@ -278,8 +281,9 @@ export function HoldingSheet({ holding, accountName, buy, onClose, onDone }: Pro
                             </div>
                         </>
                     ) : trades.data && trades.data.length > 0 ? (
+                        <>
                         <ul className="trade-rows">
-                            {trades.data.map((trade) => {
+                            {trades.data.slice(0, listed).map((trade) => {
                                 const gain = trade.side === "buy" ? tradeGainLabel(trade, holding) : undefined;
 
                                 return (
@@ -308,6 +312,8 @@ export function HoldingSheet({ holding, accountName, buy, onClose, onDone }: Pro
                                 );
                             })}
                         </ul>
+                        <ShowMore shown={listed} total={trades.data.length} onMore={setListed} />
+                        </>
                     ) : (
                         <span className="sheet-total">
                             {trades.isPending ? "Loading buys…" : "No buys recorded yet"}

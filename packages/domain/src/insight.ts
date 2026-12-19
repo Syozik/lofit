@@ -28,6 +28,7 @@ export interface InsightDriver {
 }
 
 export interface Insight {
+    id: string;
     symbol: string;
     name: string;
     range: AnalysisRange;
@@ -43,8 +44,14 @@ export interface Insight {
     requestedAt: string;
 }
 
-export function insightsFor(insights: readonly Insight[], symbols: ReadonlySet<string>): Insight[] {
-    return insights.filter((insight) => symbols.has(insight.symbol));
+export function currentInsights(insights: readonly Insight[], run: string | null): Insight[] {
+    return insights.filter((insight) => insight.requestedAt === run);
+}
+
+export function pastInsights(insights: readonly Insight[], run: string | null): Insight[] {
+    return insights
+        .filter((insight) => insight.requestedAt !== run && insight.status === "done")
+        .sort((one, other) => (one.requestedAt < other.requestedAt ? 1 : -1));
 }
 
 export function insightsPending(insights: readonly Insight[]): boolean {

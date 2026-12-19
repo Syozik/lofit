@@ -58,7 +58,7 @@ export interface Mover {
 
 export interface PerformanceLine {
     symbol: string;
-    values: number[];
+    values: (number | null)[];
 }
 
 export interface Benchmark {
@@ -91,7 +91,7 @@ function sampled(length: number): number[] {
     return kept;
 }
 
-type Merged = Mover & { gained: number; prices: readonly number[] | null };
+type Merged = Mover & { gained: number; prices: readonly number[] | null; start: number };
 
 export function analysePortfolio(
     days: readonly string[],
@@ -113,16 +113,17 @@ export function analysePortfolio(
             amount: cents(0),
             gained: 0,
             prices: null,
+            start: length,
         };
         merged.value = cents(merged.value + position.value);
         bySymbol.set(position.symbol, merged);
 
         const prices = position.prices;
         if (!prices) continue;
-        if (!merged.prices) {
-            merged.prices = prices;
-            if (position.since) merged.since = position.since;
-        }
+        if (!merged.prices) merged.prices = prices;
+        const since = position.since;
+        const start = since ? days.findIndex((day) => day >= since) : 0;
+        merged.start = Math.min(merged.start, start < 0 ? length : start);
 
         for (let index = 1; index < length; index += 1) {
             const units = position.units[index - 1] ?? 0;
@@ -147,12 +148,16 @@ export function analysePortfolio(
     const movers: Mover[] = [];
     let total = 0;
 
-    for (const { gained, prices, ...mover } of bySymbol.values()) {
-        const first = prices?.[0] ?? 0;
+    for (const { gained, prices, start, ...mover } of bySymbol.values()) {
+        const first = prices?.[start] ?? 0;
         const last = prices?.[length - 1] ?? 0;
-        if (prices && first > 0 && length > 1) {
+        if (prices && first > 0 && length > 1 && start < length) {
             mover.pct = rounded((last / first - 1) * 100);
-            lines.push({ symbol: mover.symbol, values: kept.map((at) => rounded(((prices[at] ?? first) / first) * 100)) });
+            lines.push({
+                symbol: mover.symbol,
+                values: kept.map((at) => (at < start ? null : rounded(((prices[at] ?? first) / first) * 100))),
+            });
+            if (start > 0) mover.since = days[start] ?? "";
         }
         mover.amount = cents(Math.round(gained));
         total += gained;

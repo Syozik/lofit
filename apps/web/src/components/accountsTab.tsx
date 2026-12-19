@@ -7,7 +7,7 @@ import {
     useTransactions,
     useTrips,
 } from "@lofit/api";
-import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowRight, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import {
     accountsByGroup,
     ASSET_TYPE_LABELS,
@@ -24,7 +24,7 @@ import {
 import type { Account, Cents, Holding, Trade, Transaction } from "@lofit/domain";
 import {
     accountChangeLabel,
-    detailLines,
+    syncNote,
     formatSync,
     formatUnits,
     gainLabel,
@@ -38,7 +38,7 @@ import { useToast } from "../toast";
 import { useDesktop } from "../useDesktop";
 import { ACTION_WIDTH, useSwipe } from "../useSwipe";
 import { AccountDelete } from "./accountDelete";
-import { AccountActivity, AccountHistory } from "./accountHistory";
+import { AccountActivity, AccountGlance, AccountHistory } from "./accountHistory";
 import { AccountSheet } from "./accountSheet";
 import { EntrySheet } from "./entrySheet";
 import { HoldingSheet } from "./holdingSheet";
@@ -69,7 +69,7 @@ function AccountSummary({ account, holdings }: { account: Account; holdings: rea
         <>
             <span className="acct-text">
                 <span className="acct-name">{account.name}</span>
-                <span className="acct-sub">{account.subtitle}</span>
+                {account.subtitle && <span className="acct-sub">{account.subtitle}</span>}
             </span>
             <span className="acct-figures">
                 <span className={`acct-balance ${worth < 0 ? "negative" : ""}`}>
@@ -113,7 +113,7 @@ function AccountLines({ lines }: { lines: readonly Line[] }) {
 type AccountActionsProps = {
     account: Account;
     onUpdate: () => void;
-    onHistory?: () => void;
+    onHistory?: (() => void) | undefined;
     onDelete: () => void;
 };
 
@@ -146,12 +146,15 @@ type AccountCardProps = AccountActionsProps & {
     children?: React.ReactNode;
 };
 
-function AccountCard({ holdings, open, onToggle, children, ...actions }: AccountCardProps) {
+function AccountCard({ holdings, open, onToggle, children, onHistory, ...actions }: AccountCardProps) {
+    const sync = syncNote(actions.account);
+    const cash = holdings.length === 0;
+
     return (
         <div className={`acct-card ${open ? "open" : ""}`}>
             <button className="acct-row" aria-expanded={open} onClick={onToggle}>
-                <AccountSummary account={actions.account} holdings={holdings} />
                 <span className="acct-caret">›</span>
+                <AccountSummary account={actions.account} holdings={holdings} />
             </button>
 
             {open && children}
@@ -159,8 +162,10 @@ function AccountCard({ holdings, open, onToggle, children, ...actions }: Account
             {open && (
                 <div className="acct-panel">
                     <div className="acct-divider" />
-                    <AccountLines lines={detailLines(actions.account)} />
-                    <AccountActions {...actions} />
+                    <AccountLines lines={actions.account.details ?? []} />
+                    {cash && onHistory && <AccountGlance account={actions.account} onHistory={onHistory} />}
+                    <AccountActions {...actions} onHistory={cash ? undefined : onHistory} />
+                    {sync && <span className="acct-sync">{sync}</span>}
                 </div>
             )}
         </div>
@@ -182,7 +187,9 @@ function TripRow({ account, settled, onOpen }: { account: Account; settled: bool
                         {formatMoney(account.balance)}
                     </span>
                 </span>
-                <span className="acct-caret">›</span>
+                <span className="go-arrow">
+                    <ArrowRight size={16} strokeWidth={1.5} aria-hidden />
+                </span>
             </button>
         </div>
     );

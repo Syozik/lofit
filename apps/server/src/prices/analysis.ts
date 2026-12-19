@@ -64,7 +64,8 @@ async function basePrices(
 
     if (live !== undefined && days[days.length - 1] === today()) prices[prices.length - 1] = live;
 
-    return { prices, ...(first.day > start ? { since: first.day } : {}) };
+    const since = first.day > heldSince ? first.day : heldSince;
+    return { prices, ...(since > start ? { since } : {}) };
 }
 
 function unitsHeld(row: Row, trades: readonly Traded[], days: readonly string[]): number[] {

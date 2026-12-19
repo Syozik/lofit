@@ -13,8 +13,8 @@ export type PerformanceChart = {
     benchmark?: { name: string; points: LinePoint[] };
 };
 
-function pointsOf(analysis: Pick<PortfolioAnalysis, "days">, values: readonly number[]): LinePoint[] {
-    return values.map((value, at) => ({ t: Date.parse(analysis.days[at] ?? ""), value }));
+function pointsOf(analysis: Pick<PortfolioAnalysis, "days">, values: readonly (number | null)[]): LinePoint[] {
+    return values.flatMap((value, at) => (value === null ? [] : [{ t: Date.parse(analysis.days[at] ?? ""), value }]));
 }
 
 export function performanceChart(
@@ -83,6 +83,11 @@ export function periodLabel(from: string, to: string, session = false): string {
 
 export function insightPeriod(insight: Pick<Insight, "range" | "from" | "to">): string {
     return periodLabel(insight.from, insight.to, insight.range === "1d");
+}
+
+export function insightDay(insight: Pick<Insight, "requestedAt">): string {
+    const sameYear = insight.requestedAt.slice(0, 4) === new Date().toISOString().slice(0, 4);
+    return (sameYear ? shortDay : longDay).format(new Date(insight.requestedAt));
 }
 
 export function insightMove(insight: Pick<Insight, "movePct" | "currency">): string {

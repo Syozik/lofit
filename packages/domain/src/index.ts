@@ -40,12 +40,13 @@ export {
 } from "./analysis";
 export type { Insight, InsightConfidence, InsightDriver, InsightSource, InsightStatus } from "./insight";
 export {
+    currentInsights,
     INSIGHT_CONFIDENCE_LABELS,
     INSIGHT_CONFIDENCES,
     INSIGHT_STATUSES,
-    insightsFor,
     insightsPending,
     MAX_INSIGHT_SYMBOLS,
+    pastInsights,
 } from "./insight";
 export type { AllocationKey, HoldingGain, Share } from "./portfolio";
 export {

@@ -1,7 +1,7 @@
-import { useTags, useTransactions } from "@lofit/api";
+import { useAccounts, useRecurring, useTags, useTransactions } from "@lofit/api";
 import { cents, forAccounts } from "@lofit/domain";
 import type { Account, Transaction } from "@lofit/domain";
-import { historyByMonth, signedAmount } from "@lofit/view";
+import { dayFormat, historyByMonth, recentEntries, signedAmount, upcomingFor } from "@lofit/view";
 import { useState } from "react";
 import { monthName, yearOf } from "../period";
 import { useToast } from "../toast";
@@ -62,6 +62,65 @@ export function AccountActivity({ account, accounts, onEdit }: ActivityProps) {
             </div>
         </div>
     ));
+}
+
+export function AccountGlance({ account, onHistory }: { account: Account; onHistory: () => void }) {
+    const transactions = useTransactions();
+    const { data: accounts } = useAccounts();
+    const { data: tags } = useTags();
+    const { data: recurring } = useRecurring();
+
+    const accountNames = new Map((accounts ?? []).map((entry) => [entry.id, entry.name]));
+    const tagNames = new Map((tags ?? []).map((tag) => [tag.id, tag.name]));
+    const recent = recentEntries(transactions.data ?? [], account.id);
+    const due = upcomingFor(recurring ?? [], account.id);
+
+    return (
+        <>
+            <div className="glance">
+                <div className="glance-head">
+                    <span className="kicker">Recent</span>
+                    {recent.length > 0 && (
+                        <button className="btn btn-ghost glance-all" onClick={onHistory}>
+                            See all
+                        </button>
+                    )}
+                </div>
+                {recent.length === 0 ? (
+                    <span className="recent-empty">
+                        {transactions.isPending ? "Loading…" : "No entries on this account yet"}
+                    </span>
+                ) : (
+                    <div className="recent">
+                        {recent.map((transaction) => (
+                            <TransactionRow
+                                key={transaction.id}
+                                transaction={transaction}
+                                accountNames={accountNames}
+                                tagNames={tagNames}
+                                viewedFrom={account.id}
+                            />
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {due.length > 0 && (
+                <div className="glance">
+                    <span className="kicker">Coming up</span>
+                    {due.map((item) => (
+                        <div key={item.id} className="acct-line">
+                            <span className="glance-due">{item.name}</span>
+                            <span className="acct-line-label">{dayFormat.format(new Date(item.day))}</span>
+                            <span className={`acct-line-value ${item.amount < 0 ? "negative" : ""}`}>
+                                {signedAmount(cents(item.amount))}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </>
+    );
 }
 
 type Props = {

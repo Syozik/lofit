@@ -2,6 +2,7 @@ import { useTrades } from "@lofit/api";
 import { allocationBy, formatMoney, gainsBySymbol, portfolioGain } from "@lofit/domain";
 import type { AllocationKey, Holding, HoldingGain, Trade } from "@lofit/domain";
 import {
+    LIST_PAGE,
     dayFormat,
     rankColor,
     signedPercent,
@@ -11,14 +12,14 @@ import {
     tradeUnits,
 } from "@lofit/view";
 import { useRouter } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
+import { ArrowRight, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useGuest } from "../mode";
 import type { Colors } from "../theme";
 import { fonts, radius, space, useStyles, useTheme } from "../theme";
-import { Button } from "./Button";
 import { Segmented } from "./Choices";
+import { ShowMore } from "./ShowMore";
 
 type Mode = "allocation" | "gains" | "buys";
 
@@ -31,7 +32,11 @@ const MODES = [
 export function Allocation({ holdings, by = "holding" }: { holdings: readonly Holding[]; by?: AllocationKey }) {
     const { tokenColor } = useTheme();
     const styles = useStyles(makeStyles);
+    const [all, setAll] = useState(false);
     const shares = allocationBy(holdings, by);
+    const folded = shares.some((share) => share.key === "other");
+    const rows = all && folded ? allocationBy(holdings, by, Infinity) : shares;
+    const kept = shares.length - 1;
 
     return (
         <>
@@ -47,25 +52,33 @@ export function Allocation({ holdings, by = "holding" }: { holdings: readonly Ho
                 ))}
             </View>
             <View style={styles.parts}>
-                {shares.map((share, rank) => (
-                    <View key={share.key} style={styles.part}>
-                        <View
-                            style={[
-                                styles.dot,
-                                {
-                                    backgroundColor: tokenColor(
-                                        rankColor(rank, share.key === "other"),
-                                    ),
-                                },
-                            ]}
-                        />
-                        <Text style={styles.partName} numberOfLines={1}>
-                            {share.label}
-                        </Text>
-                        <Text style={styles.partValue}>{formatMoney(share.value)}</Text>
-                        <Text style={styles.partShare}>{Math.round(share.pct)}%</Text>
-                    </View>
-                ))}
+                {rows.map((share, rank) => {
+                    const more = share.key === "other";
+                    const other = more || (folded && rank >= kept);
+
+                    return (
+                        <Pressable
+                            key={share.key}
+                            style={styles.part}
+                            disabled={!more}
+                            hitSlop={6}
+                            accessibilityRole={more ? "button" : undefined}
+                            onPress={() => setAll(true)}
+                        >
+                            <View style={[styles.dot, { backgroundColor: tokenColor(rankColor(rank, other)) }]} />
+                            <Text style={[styles.partName, more && styles.more]} numberOfLines={1}>
+                                {share.label}
+                            </Text>
+                            <Text style={styles.partValue}>{formatMoney(share.value)}</Text>
+                            <Text style={styles.partShare}>{Math.round(share.pct)}%</Text>
+                        </Pressable>
+                    );
+                })}
+                {all && folded && (
+                    <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setAll(false)}>
+                        <Text style={[styles.partName, styles.more]}>Show less</Text>
+                    </Pressable>
+                )}
             </View>
         </>
     );
@@ -128,6 +141,7 @@ type OpenBuy = (holding: Holding, trade: Trade) => void;
 function Buys({ holdings, onOpen }: { holdings: readonly Holding[]; onOpen?: OpenBuy | undefined }) {
     const styles = useStyles(makeStyles);
     const trades = useTrades();
+    const [shown, setShown] = useState(LIST_PAGE);
     const held = new Map(holdings.map((holding) => [holding.id, holding]));
     const rows = (trades.data ?? []).flatMap((trade) => {
         const holding = held.get(trade.holdingId);
@@ -140,7 +154,7 @@ function Buys({ holdings, onOpen }: { holdings: readonly Holding[]; onOpen?: Ope
 
     return (
         <View style={styles.parts}>
-            {rows.map(({ trade, holding }) => {
+            {rows.slice(0, shown).map(({ trade, holding }) => {
                 const gain = tradeGainLabel(trade, holding);
 
                 return (
@@ -168,6 +182,7 @@ function Buys({ holdings, onOpen }: { holdings: readonly Holding[]; onOpen?: Ope
                     </Pressable>
                 );
             })}
+            <ShowMore shown={shown} total={rows.length} onMore={setShown} />
         </View>
     );
 }
@@ -185,23 +200,32 @@ export function PortfolioChart({ holdings, onOpenBuy }: Props) {
 
     return (
         <View style={styles.card}>
-            <Pressable
-                style={styles.row}
-                onPress={() => setOpen(!open)}
-                accessibilityState={{ expanded: open }}
-            >
-                <Text style={styles.name}>Portfolio</Text>
-                {gain && (
-                    <Text style={[styles.gain, gain.favourable && styles.up]}>
-                        {signedWholeMoney(gain.amount)} · {signedPercent(gain.pct)}
-                    </Text>
+            <View style={styles.top}>
+                <Pressable style={styles.row} onPress={() => setOpen(!open)} accessibilityState={{ expanded: open }}>
+                    <ChevronRight
+                        size={16}
+                        color={colors.subtle}
+                        style={open && { transform: [{ rotate: "90deg" }] }}
+                    />
+                    <Text style={styles.name}>Portfolio</Text>
+                    {gain && (
+                        <Text style={[styles.gain, gain.favourable && styles.up]}>
+                            {signedWholeMoney(gain.amount)} · {signedPercent(gain.pct)}
+                        </Text>
+                    )}
+                </Pressable>
+                {!guest && (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Analyze portfolio"
+                        hitSlop={8}
+                        style={styles.go}
+                        onPress={() => router.push("/portfolio")}
+                    >
+                        <ArrowRight size={16} strokeWidth={1.5} color={colors.accent} />
+                    </Pressable>
                 )}
-                <ChevronRight
-                    size={16}
-                    color={colors.subtle}
-                    style={[styles.caret, open && { transform: [{ rotate: "90deg" }] }]}
-                />
-            </Pressable>
+            </View>
 
             {open && (
                 <View style={styles.body}>
@@ -212,9 +236,6 @@ export function PortfolioChart({ holdings, onOpenBuy }: Props) {
                         <Gains holdings={holdings} />
                     ) : (
                         <Buys holdings={holdings} onOpen={onOpenBuy} />
-                    )}
-                    {!guest && (
-                        <Button label="Analyze portfolio" variant="secondary" onPress={() => router.push("/portfolio")} />
                     )}
                 </View>
             )}
@@ -230,7 +251,18 @@ const makeStyles = (colors: Colors) =>
             borderWidth: StyleSheet.hairlineWidth,
             borderColor: colors.divider,
         },
+        top: { flexDirection: "row", alignItems: "center" },
+        go: {
+            width: 30,
+            height: 30,
+            marginRight: 10,
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 15,
+            backgroundColor: colors.accentTint,
+        },
         row: {
+            flex: 1,
             flexDirection: "row",
             alignItems: "center",
             gap: 12,
@@ -245,7 +277,7 @@ const makeStyles = (colors: Colors) =>
             fontVariant: ["tabular-nums"],
         },
         up: { color: colors.accentStrong },
-        caret: { marginLeft: "auto" },
+        more: { color: colors.accent },
         body: { gap: space[4], paddingHorizontal: 14, paddingBottom: 14 },
         strip: { flexDirection: "row", gap: 2, height: 8, borderRadius: 4, overflow: "hidden" },
         parts: { gap: space[3] },

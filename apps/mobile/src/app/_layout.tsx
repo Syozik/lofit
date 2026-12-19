@@ -33,6 +33,7 @@ function AppStack({ open }: { open: boolean }) {
             <Stack.Protected guard={open}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="portfolio" />
+                <Stack.Screen name="insights" />
             </Stack.Protected>
             <Stack.Protected guard={!open}>
                 <Stack.Screen name="sign-in" />

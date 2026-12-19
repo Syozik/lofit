@@ -23,17 +23,18 @@ import type { Account, Holding, Trade } from "@lofit/domain";
 import {
     accountChangeLabel,
     inOwnCurrency,
-    detailLines,
+    syncNote,
     formatSync,
     formatUnits,
     gainLabel,
     latestPricing,
 } from "@lofit/view";
-import { ChevronRight, Plus, RefreshCw, Trash2 } from "lucide-react-native";
+import { ArrowRight, ChevronRight, Plus, RefreshCw, Trash2 } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { memo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { AccountDelete } from "../../components/AccountDelete";
+import { AccountGlance } from "../../components/AccountGlance";
 import { AccountHistory } from "../../components/AccountHistory";
 import { AccountSheet } from "../../components/AccountSheet";
 import { Button } from "../../components/Button";
@@ -70,6 +71,7 @@ function AccountCard({
     children,
 }: AccountCardProps) {
     const { colors } = useTheme();
+    const sync = syncNote(account);
     const styles = useStyles(makeStyles);
     const worth = addCents(account.balance, sumItems(netWorthItems([], holdings)));
     const foreign = inOwnCurrency(account);
@@ -82,13 +84,20 @@ function AccountCard({
                 onPress={onToggle}
                 accessibilityState={{ expanded: open }}
             >
+                <ChevronRight
+                    size={16}
+                    color={colors.subtle}
+                    style={open && { transform: [{ rotate: "90deg" }] }}
+                />
                 <View style={styles.rowText}>
                     <Text style={styles.name} numberOfLines={1}>
                         {account.name}
                     </Text>
-                    <Text style={styles.sub} numberOfLines={1}>
-                        {account.subtitle}
-                    </Text>
+                    {account.subtitle ? (
+                        <Text style={styles.sub} numberOfLines={1}>
+                            {account.subtitle}
+                        </Text>
+                    ) : null}
                 </View>
                 <View style={styles.figures}>
                     <Text style={[styles.balance, worth < 0 && styles.negative]}>
@@ -112,11 +121,6 @@ function AccountCard({
                         )
                     )}
                 </View>
-                <ChevronRight
-                    size={16}
-                    color={colors.subtle}
-                    style={open && { transform: [{ rotate: "90deg" }] }}
-                />
             </Pressable>
 
             {open && children}
@@ -124,7 +128,7 @@ function AccountCard({
             {open && (
                 <View style={styles.panel}>
                     <View style={styles.divider} />
-                    {detailLines(account).map((line) => (
+                    {(account.details ?? []).map((line) => (
                         <View key={line.label} style={styles.line}>
                             <Text style={styles.lineLabel}>{line.label}</Text>
                             <Text
@@ -137,13 +141,16 @@ function AccountCard({
                             </Text>
                         </View>
                     ))}
+                    {holdings.length === 0 && <AccountGlance account={account} onHistory={onHistory} />}
                     <View style={styles.actions}>
-                        <Button
-                            variant="secondary"
-                            label="History"
-                            onPress={onHistory}
-                            style={styles.action}
-                        />
+                        {holdings.length > 0 && (
+                            <Button
+                                variant="secondary"
+                                label="History"
+                                onPress={onHistory}
+                                style={styles.action}
+                            />
+                        )}
                         <Button
                             variant="secondary"
                             label="Update balance"
@@ -158,6 +165,7 @@ function AccountCard({
                             <Trash2 size={14} strokeWidth={1.5} color={colors.danger} />
                         </Pressable>
                     </View>
+                    {sync && <Text style={styles.sync}>{sync}</Text>}
                 </View>
             )}
         </View>
@@ -179,7 +187,9 @@ function TripRow({ account, settled, onOpen }: { account: Account; settled: bool
                     </Text>
                 </View>
                 <Text style={[styles.balance, account.balance < 0 && styles.negative]}>{formatMoney(account.balance)}</Text>
-                <ChevronRight size={16} color={colors.subtle} />
+                <View style={styles.go}>
+                    <ArrowRight size={16} strokeWidth={1.5} color={colors.accent} />
+                </View>
             </Pressable>
         </View>
     );
@@ -459,6 +469,15 @@ const makeStyles = (colors: Colors) =>
             paddingHorizontal: 14,
         },
         rowText: { flex: 1, minWidth: 0 },
+        go: {
+            width: 30,
+            height: 30,
+            marginRight: -4,
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 15,
+            backgroundColor: colors.accentTint,
+        },
         name: { fontFamily: fonts.regular, fontSize: 14, color: colors.text },
         sub: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
         figures: { alignItems: "flex-end" },
@@ -516,6 +535,7 @@ const makeStyles = (colors: Colors) =>
             color: colors.text,
             fontVariant: ["tabular-nums"],
         },
+        sync: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
         actions: { flexDirection: "row", gap: 8, marginTop: 2 },
         action: { flex: 1, minHeight: 36, paddingHorizontal: 8 },
         delete: {

@@ -1,11 +1,13 @@
 import {
     ANALYSIS_RANGES,
     analysisBounds,
+    currentInsights,
     defaultCustom,
     insightsPending,
     MAX_INSIGHT_SYMBOLS,
     moversSinceBought,
     orderMovers,
+    pastInsights,
 } from "@lofit/domain";
 import type { AnalysisRange, DayWindow, Insight, MoverBasis, MoverOrder } from "@lofit/domain";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +17,12 @@ import { ApiError } from "./client";
 import { useHoldings } from "./useHoldings";
 
 const POLL_MS = 2500;
+
+let sessionRun: string | null = null;
+
+export function insightRun(): string | null {
+    return sessionRun;
+}
 
 export function useInsights() {
     return useQuery({
@@ -30,11 +38,8 @@ function useExplainMoves() {
     return useMutation<Insight[], Error, { symbols: readonly string[]; request: AnalysisRequest }>({
         mutationFn: ({ symbols, request }) => requestInsights(symbols, request),
         onSuccess: (asked) => {
-            const fresh = new Set(asked.map((insight) => insight.symbol));
-            client.setQueryData<Insight[]>(["insights"], (known = []) => [
-                ...known.filter((insight) => !fresh.has(insight.symbol)),
-                ...asked,
-            ]);
+            sessionRun = asked[0]?.requestedAt ?? sessionRun;
+            client.setQueryData<Insight[]>(["insights"], (known = []) => [...asked, ...known]);
         },
     });
 }
@@ -72,21 +77,18 @@ export function usePortfolioAnalyzer([{ range, custom: chosenWindow, order, basi
         placeholderData: keepPreviousData,
     });
     const insights = useInsights();
+    const run = insightRun();
     const explain = useExplainMoves();
 
     const holdings = useHoldings();
     const movers = orderMovers(analysis.data?.movers ?? [], order);
     const rows = basis === "bought" ? orderMovers(moversSinceBought(movers, holdings.data ?? []), order) : movers;
     const priced = new Set(movers.filter((mover) => mover.pct !== null).map((mover) => mover.symbol));
-    const held = new Set(movers.map((mover) => mover.symbol));
     const slots = Array.from({ length: MAX_INSIGHT_SYMBOLS }, (_, slot) => {
         const symbol = kept[slot];
         return symbol && priced.has(symbol) ? symbol : null;
     });
     const chosen = slots.filter((symbol): symbol is string => symbol !== null);
-    const explained = (insights.data ?? [])
-        .filter((insight) => (chosen.length > 0 ? chosen.includes(insight.symbol) : held.has(insight.symbol)))
-        .sort((one, other) => (one.requestedAt < other.requestedAt ? 1 : -1));
 
     return {
         ranges: ANALYSIS_RANGES,
@@ -117,8 +119,9 @@ export function usePortfolioAnalyzer([{ range, custom: chosenWindow, order, basi
                 slots: slots.map((other, slot) => (slot === taken ? null : slot === free ? symbol : other)),
             }));
         },
-        insights: explained,
-        working: explain.isPending || insightsPending(insights.data ?? []),
+        insights: currentInsights(insights.data ?? [], run),
+        hasPast: pastInsights(insights.data ?? [], run).length > 0,
+        working: explain.isPending || insightsPending(currentInsights(insights.data ?? [], run)),
         explain: () => explain.mutate({ symbols: chosen, request }),
         explainError: messageOf(explain.error),
     };

@@ -7,13 +7,13 @@ import type { Colors } from "../theme";
 import { fonts, space, useStyles } from "../theme";
 import { makeText } from "./Screen";
 
-export function InsightCard({ insight }: { insight: Insight }) {
+export function InsightCard({ insight, bare = false }: { insight: Insight; bare?: boolean }) {
     const styles = useStyles(makeStyles);
     const text = useStyles(makeText);
 
     return (
-        <View style={styles.card}>
-            <View style={styles.head}>
+        <View style={[styles.card, bare && styles.bare]}>
+            <View style={[styles.head, bare && styles.wrap]}>
                 <Text style={styles.symbol}>{insight.symbol}</Text>
                 <Text style={styles.name} numberOfLines={1}>
                     {insight.name}
@@ -72,6 +72,8 @@ export function InsightCard({ insight }: { insight: Insight }) {
 
 const makeStyles = (colors: Colors) =>
     StyleSheet.create({
+        bare: { paddingTop: 0, borderTopWidth: 0 },
+        wrap: { flexWrap: "wrap" },
         card: {
             gap: space[3],
             paddingTop: space[6],

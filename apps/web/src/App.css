@@ -335,6 +335,20 @@
     font-size: 13px;
 }
 
+.trend-more {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.trend-more .trend-name {
+    color: var(--color-accent);
+}
+
 .trend-value {
     margin-left: auto;
     font-size: 13px;
@@ -648,6 +662,34 @@
 .acct-actions .btn {
     flex: 1;
     font-size: 12px;
+}
+
+.acct-sync {
+    font-size: 11px;
+    color: var(--color-neutral-600);
+}
+
+.glance {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.glance-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.glance-all {
+    font-size: 12.5px;
+}
+
+.glance-due {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .accounts-connect {
@@ -1993,10 +2035,6 @@
 }
 
 /* — portfolio — */
-
-.portfolio .acct-caret {
-    margin-left: auto;
-}
 
 .portfolio.open .acct-caret {
     transform: rotate(90deg);
@@ -3679,10 +3717,39 @@
     font-size: 12.5px;
 }
 
-.portfolio-tools {
+.portfolio-top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+}
+
+.portfolio-top .acct-row {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    padding-right: 10px;
+}
+
+.portfolio-go,
+.go-arrow {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+    color: var(--color-accent);
+}
+
+.portfolio-go {
+    margin-right: 10px;
+    cursor: pointer;
+}
+
+.go-arrow {
+    margin-right: -4px;
 }
 
 .portfolio-analyze {
@@ -3868,6 +3935,126 @@
 .why-error {
     font-size: 12px;
     color: var(--color-danger);
+}
+
+.hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--color-divider);
+    border-radius: 10px;
+    color: var(--color-neutral-600);
+}
+
+.hint p {
+    flex: 1;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.hint-icon {
+    flex: none;
+    margin-top: 1px;
+    color: var(--color-accent);
+}
+
+.hint-close {
+    flex: none;
+    display: flex;
+    margin: -4px;
+    padding: 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.hint-close:hover {
+    color: var(--color-text);
+}
+
+.show-more {
+    align-self: flex-start;
+    font-size: 12.5px;
+}
+
+.why-past {
+    align-self: flex-start;
+    gap: 2px;
+    font-size: 12.5px;
+}
+
+.past {
+    display: flex;
+    gap: var(--space-6);
+    height: calc(100dvh - 285px);
+    min-height: 260px;
+}
+
+.past-list,
+.past-detail {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.past-list {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 96px;
+}
+
+.past-item {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.past-item.on {
+    background: color-mix(in oklab, var(--color-text) 7%, transparent);
+}
+
+@media (hover: hover) {
+    .past-item:hover {
+        background: color-mix(in oklab, var(--color-text) 7%, transparent);
+    }
+}
+
+.past-symbol {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.past-day {
+    font-size: 11.5px;
+    color: var(--color-neutral-600);
+    font-variant-numeric: tabular-nums;
+}
+
+.past-detail {
+    flex: 1;
+    min-width: 0;
+}
+
+.past-detail .insight {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.past-detail .insight-head {
+    flex-wrap: wrap;
 }
 
 .insight {
@@ -4057,6 +4244,20 @@
         flex: 2 1 0;
     }
 
+    .past {
+        height: calc(100dvh - 200px);
+    }
+
+    .past-list {
+        width: 180px;
+    }
+
+    .past-item {
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+    }
+
     .pf-chart .price-plot {
         height: 260px;
         margin-left: 44px;
@@ -4087,19 +4288,24 @@
     max-width: 320px;
     margin-inline: auto;
     height: auto;
-    overflow: visible;
+    overflow: hidden;
+    touch-action: pan-y;
+    user-select: none;
+}
+
+.bubbles.zoomed {
+    touch-action: none;
+    cursor: grab;
+}
+
+.bubbles.zoomed:active {
+    cursor: grabbing;
 }
 
 .bubble {
-    cursor: pointer;
-    outline: none;
     --bubble-fill: var(--color-accent-600);
     --bubble-zero: var(--color-neutral-500);
     --bubble-tone: color-mix(in oklab, var(--bubble-fill) var(--bubble-mix, 100%), var(--bubble-zero));
-}
-
-.bubble.locked {
-    cursor: default;
 }
 
 .bubble > circle:first-of-type {
@@ -4107,17 +4313,6 @@
     stroke: var(--bubble-tone);
     stroke-opacity: 0.45;
     stroke-width: 1;
-    transition: opacity 0.15s;
-}
-
-.bubble:not(.locked):hover > circle:first-of-type {
-    opacity: 0.85;
-}
-
-.bubble:focus-visible > circle:first-of-type {
-    stroke: var(--color-accent);
-    stroke-opacity: 1;
-    stroke-width: 2;
 }
 
 .bubble.down {

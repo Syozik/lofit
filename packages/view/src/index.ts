@@ -36,6 +36,9 @@ export {
     accountChangeLabel,
     dayFormat,
     detailLines,
+    recentEntries,
+    syncNote,
+    upcomingFor,
     formatSync,
     formatUnits,
     gainLabel,
@@ -64,6 +67,7 @@ export type { BarFrame, ChartSeries, PerformanceChart } from "./analysis";
 export {
     barFrame,
     barSpan,
+    insightDay,
     insightMove,
     insightPeriod,
     moverMeasure,
@@ -72,8 +76,9 @@ export {
     periodLabel,
     sourceHost,
 } from "./analysis";
-export type { Bubble } from "./bubbles";
+export type { Bubble, Zoom } from "./bubbles";
 export {
+    NO_ZOOM,
     bubbleInverted,
     bubbleLabelOpacity,
     bubbleOpacity,
@@ -81,4 +86,7 @@ export {
     bubbleStrong,
     mixHex,
     packBubbles,
+    panBy,
+    zoomBy,
 } from "./bubbles";
+export { LIST_PAGE, moreLabel } from "./paging";

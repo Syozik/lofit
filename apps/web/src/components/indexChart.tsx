@@ -50,7 +50,7 @@ export function IndexChart({ label, points, series = [], guide, zero }: Props) {
                       ? [{ name: guide.name, color: "var(--color-neutral-500)", value: guide.points[hover].value }]
                       : []),
                   ...series.flatMap((entry) => {
-                      const point = entry.points[hover];
+                      const point = entry.points.find((other) => other.t === focus.t);
                       return point ? [{ name: entry.symbol, color: seriesColor(entry.slot), value: point.value }] : [];
                   }),
               ];

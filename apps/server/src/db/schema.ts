@@ -242,7 +242,7 @@ export const insights = pgTable(
         drivers: jsonb("drivers").$type<InsightDriver[]>().notNull().default([]),
         requestedAt: instant("requested_at").notNull().defaultNow(),
     },
-    (t) => [unique("insights_user_symbol_unique").on(t.userId, t.symbol)],
+    (t) => [index("insights_user_requested_idx").on(t.userId, t.requestedAt)],
 );
 
 export const tags = pgTable(

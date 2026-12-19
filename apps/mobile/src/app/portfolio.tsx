@@ -26,12 +26,13 @@ import {
 } from "@lofit/view";
 import type { BarFrame } from "@lofit/view";
 import { useRouter } from "expo-router";
-import { Check, ChevronLeft } from "lucide-react-native";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { BubbleCloud } from "../components/BubbleCloud";
 import { Button } from "../components/Button";
 import { Chip, Segmented } from "../components/Choices";
+import { Hint } from "../components/Hint";
 import { IndexChart } from "../components/IndexChart";
 import { InsightCard } from "../components/InsightCard";
 import { Allocation } from "../components/PortfolioChart";
@@ -224,6 +225,8 @@ function WhySection({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
     const styles = useStyles(makeStyles);
     const text = useStyles(makeText);
     const count = analyzer.picked.length;
+    const router = useRouter();
+    const { colors } = useTheme();
 
     return (
         <View style={styles.section}>
@@ -243,8 +246,20 @@ function WhySection({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
             {analyzer.explainError && <Text style={styles.error}>{analyzer.explainError}</Text>}
 
             {analyzer.insights.map((insight) => (
-                <InsightCard key={insight.symbol} insight={insight} />
+                <InsightCard key={insight.id} insight={insight} />
             ))}
+
+            {analyzer.hasPast && (
+                <Pressable
+                    accessibilityRole="button"
+                    hitSlop={10}
+                    style={styles.past}
+                    onPress={() => router.push("/insights")}
+                >
+                    <Text style={styles.backText}>Past analyses</Text>
+                    <ChevronRight size={18} strokeWidth={1.5} color={colors.accent} />
+                </Pressable>
+            )}
 
             <Text style={styles.note}>Written by AI from web search results. It can be wrong and is not advice.</Text>
         </View>
@@ -265,10 +280,10 @@ function AllocationSection({ holdings, analyzer }: { holdings: readonly Holding[
             {by === "holding" && analyzer.analysis ? (
                 <>
                     <BubbleCloud analyzer={analyzer} />
-                    <Text style={styles.note}>
-                        Bigger and more solid means you hold more. Blue rose over the period, red fell, grey barely moved. Tap a
-                        bubble to tick it.
-                    </Text>
+                    <Hint
+                        id="bubbles"
+                        text="Bigger and more solid means you hold more. Blue rose over the period, red fell, grey barely moved. Pinch to zoom in, drag to move around."
+                    />
                 </>
             ) : (
                 <Allocation holdings={holdings} by={by} />
@@ -358,6 +373,7 @@ const makeStyles = (colors: Colors) =>
     StyleSheet.create({
         back: { flexDirection: "row", alignItems: "center", gap: 2, alignSelf: "flex-start", paddingTop: 14 },
         backText: { fontFamily: fonts.medium, fontSize: 14, color: colors.accent },
+        past: { flexDirection: "row", alignItems: "center", gap: 2, alignSelf: "flex-start" },
         summary: { gap: 6 },
         total: { flexDirection: "row", alignItems: "center", gap: 8 },
         currency: { fontFamily: fonts.medium, fontSize: 30, color: colors.subtle },

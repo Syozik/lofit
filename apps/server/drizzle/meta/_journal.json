@@ -218,6 +218,13 @@
       "when": 1797604073771,
       "tag": "0030_link_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797669378972,
+      "tag": "0031_insight_history",
+      "breakpoints": true
     }
   ]
 }

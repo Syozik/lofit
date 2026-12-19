@@ -1,7 +1,7 @@
 import { currencyFormat, wholeAmount } from "./intl";
 import { amountFor } from "./transaction";
-import { byRecency, displayCurrency, holdingGain, periodOf, withSymbol } from "@lofit/domain";
-import type { Account, AccountChange, AssetType, Currency, Holding, Trade, Transaction } from "@lofit/domain";
+import { byRecency, displayCurrency, forAccounts, holdingGain, periodOf, withSymbol } from "@lofit/domain";
+import type { Account, AccountChange, AssetType, Currency, Holding, Recurring, Trade, Transaction } from "@lofit/domain";
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", {
     hour: "2-digit",
@@ -42,6 +42,30 @@ export function accountChangeLabel(change: AccountChange, currency?: Currency): 
 
 export function inOwnCurrency(account: Account): boolean {
     return account.currency !== displayCurrency();
+}
+
+export function syncNote(account: Pick<Account, "lastSyncedAt" | "statedAt">): string | null {
+    if (account.statedAt) return `You updated ${formatSync(account.statedAt)}`;
+    return account.lastSyncedAt ? `Last sync ${formatSync(account.lastSyncedAt)}` : null;
+}
+
+export function recentEntries(transactions: readonly Transaction[], accountId: string, count = 4): Transaction[] {
+    return historyByMonth(forAccounts(transactions, new Set([accountId])), accountId)
+        .flatMap((month) => month.entries)
+        .slice(0, count);
+}
+
+export type DueLine = { id: string; name: string; day: string; amount: number };
+
+export function upcomingFor(recurring: readonly Recurring[], accountId: string, count = 2): DueLine[] {
+    return recurring
+        .filter((item) => !item.paused && (item.accountId === accountId || item.toAccountId === accountId))
+        .sort((one, other) => (one.nextDue < other.nextDue ? -1 : one.nextDue > other.nextDue ? 1 : 0))
+        .slice(0, count)
+        .map((item) => {
+            const incoming = item.kind === "income" || (item.kind === "transfer" && item.toAccountId === accountId);
+            return { id: item.id, name: item.name, day: item.nextDue, amount: incoming ? Math.abs(item.shown) : -Math.abs(item.shown) };
+        });
 }
 
 export function detailLines(account: Account): readonly { label: string; value: string }[] {

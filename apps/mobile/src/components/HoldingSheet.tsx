@@ -10,6 +10,7 @@ import {
 import { euros, formatAmount, formatMoney, holdingValue, unitCost, withSymbol } from "@lofit/domain";
 import type { Holding, Trade } from "@lofit/domain";
 import {
+    LIST_PAGE,
     dayFormat,
     followsSymbol,
     inCurrency,
@@ -30,6 +31,7 @@ import { Field, makeFieldStyles } from "./Field";
 import { PriceChart } from "./PriceChart";
 import { pickDay } from "./RangePicker";
 import { Sheet, SheetActions } from "./Sheet";
+import { ShowMore } from "./ShowMore";
 import { useOnline } from "../connectivity";
 import { useToast } from "./Toast";
 
@@ -77,6 +79,7 @@ export function HoldingSheet({ holding, accountName, buy, onClose }: Props) {
     const [boughtUnits, setBoughtUnits] = useState(buy ? String(buy.quantity) : "");
     const [boughtPrice, setBoughtPrice] = useState(buy ? (buy.price / 100).toFixed(2) : "");
     const [boughtDay, setBoughtDay] = useState(buy?.day ?? "");
+    const [listed, setListed] = useState(LIST_PAGE);
 
     const buys = (trades.data ?? []).filter((trade) => trade.side === "buy").map((trade) => trade.day);
     const pending = update.isPending || sell.isPending || remove.isPending || undo.isPending || change.isPending;
@@ -268,7 +271,7 @@ export function HoldingSheet({ holding, accountName, buy, onClose }: Props) {
                     </>
                 ) : trades.data && trades.data.length > 0 ? (
                     <View>
-                        {trades.data.map((trade) => {
+                        {trades.data.slice(0, listed).map((trade) => {
                             const gain = trade.side === "buy" ? tradeGainLabel(trade, holding) : undefined;
 
                             return (
@@ -295,6 +298,7 @@ export function HoldingSheet({ holding, accountName, buy, onClose }: Props) {
                                 </Pressable>
                             );
                         })}
+                        <ShowMore shown={listed} total={trades.data.length} onMore={setListed} />
                     </View>
                 ) : (
                     <Text style={styles.total}>

@@ -66,7 +66,7 @@ export { usePortfolioHistory } from "./usePortfolioHistory";
 export type { AnalysisRequest } from "./analysis";
 export { fetchInsights, fetchPortfolioAnalysis, requestInsights } from "./analysis";
 export type { AnalyzerSelection, PortfolioAnalyzerState } from "./usePortfolioAnalyzer";
-export { INITIAL_ANALYZER, useInsights, usePortfolioAnalyzer } from "./usePortfolioAnalyzer";
+export { INITIAL_ANALYZER, insightRun, useInsights, usePortfolioAnalyzer } from "./usePortfolioAnalyzer";
 export type { NetWorthTrendState, TrendPoint, TrendSelection } from "./useNetWorthTrend";
 export { INITIAL_TREND, useNetWorthTrend } from "./useNetWorthTrend";
 export { useAddRecurring, useRecurring, useRemoveRecurring, useUpdateRecurring } from "./useRecurring";

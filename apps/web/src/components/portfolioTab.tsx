@@ -25,12 +25,14 @@ import {
     signedWholeMoney,
 } from "@lofit/view";
 import type { BarFrame } from "@lofit/view";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { BubbleCloud } from "./bubbleCloud";
+import { Hint } from "./hint";
 import { IndexChart, seriesColor } from "./indexChart";
 import { InsightCard } from "./insightCard";
 import { useNavigate } from "../navigation";
+import { PastInsights } from "./pastInsights";
 import { Allocation } from "./portfolioChart";
 import { RangePicker } from "./rangePicker";
 
@@ -224,7 +226,7 @@ function MoversPanel({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
     );
 }
 
-function WhyPanel({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
+function WhyPanel({ analyzer, onPast }: { analyzer: PortfolioAnalyzerState; onPast: () => void }) {
     const count = analyzer.picked.length;
 
     return (
@@ -251,8 +253,15 @@ function WhyPanel({ analyzer }: { analyzer: PortfolioAnalyzerState }) {
             {analyzer.explainError && <span className="why-error">{analyzer.explainError}</span>}
 
             {analyzer.insights.map((insight) => (
-                <InsightCard key={insight.symbol} insight={insight} />
+                <InsightCard key={insight.id} insight={insight} />
             ))}
+
+            {analyzer.hasPast && (
+                <button className="btn btn-ghost why-past" onClick={onPast}>
+                    Past analyses
+                    <ChevronRight size={16} strokeWidth={1.5} aria-hidden />
+                </button>
+            )}
 
             <p className="pf-note">Written by AI from web search results. It can be wrong and is not advice.</p>
         </div>
@@ -271,9 +280,9 @@ function AllocationPanel({ holdings, analyzer }: { holdings: readonly Holding[];
             {by === "holding" && analyzer.analysis ? (
                 <>
                     <BubbleCloud analyzer={analyzer} />
-                    <p className="pf-note">
-                        Bigger and more solid means you hold more. Blue rose over the period, red fell, grey barely moved. Click a bubble to tick it.
-                    </p>
+                    <Hint id="bubbles">
+                        Bigger and more solid means you hold more. Blue rose over the period, red fell, grey barely moved. Pinch or Ctrl + scroll to zoom in, drag to move around.
+                    </Hint>
                 </>
             ) : (
                 <Allocation holdings={holdings} by={by} />
@@ -286,7 +295,9 @@ export function PortfolioTab() {
     const holdings = useHoldings();
     const analyzer = usePortfolioAnalyzer(useState(INITIAL_ANALYZER));
     const navigate = useNavigate();
+    const [past, setPast] = useState(false);
 
+    if (past) return <PastInsights onBack={() => setPast(false)} />;
     if (holdings.isPending) return <div className="tab-content">Loading…</div>;
     if (holdings.isError) return <div className="tab-content">Could not load holdings</div>;
 
@@ -334,7 +345,7 @@ export function PortfolioTab() {
                     </div>
                     <div className="pf-col pf-main">
                         <ChartPanel analyzer={analyzer} />
-                        <WhyPanel analyzer={analyzer} />
+                        <WhyPanel analyzer={analyzer} onPast={() => setPast(true)} />
                     </div>
                 </div>
             </div>
